@@ -12,12 +12,16 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import config from "../indicators/config.json" with { type: "json" };
-import indicator from "../indicators/box_range_kit";
+import appConfig from "../app.config.json" with { type: "json" };
+import boxRangeKitConfig from "../pine/indicator/box_range_kit/config.json" with { type: "json" };
+import indicator from "../pine/indicator/box_range_kit/box_range_kit";
 import { buildContext, eventsEnd, type DayFile, type IndexFile } from "../lib/context";
 import { findEvents, toCsv } from "../lib/events";
 import { fromModule, runPlugin, type PluginModule } from "../lib/plugin";
 import { pathToFileURL } from "node:url";
+
+/** App settings plus the Box Range Kit settings, as one object. */
+const config = { ...appConfig, ...boxRangeKitConfig };
 
 const root = path.resolve(import.meta.dirname, "..");
 const dataDir = path.join(root, "public/data");

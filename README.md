@@ -16,7 +16,7 @@ pnpm install
 pnpm dev           # opens the viewer in your browser
 ```
 
-Then click **Sync** (⟳ in the toolbar), pick a start date and press
+Then click **Sync** (bottom of the left nav), pick a start date and press
 **Start sync**. See [Syncing data](#syncing-data).
 
 No real data yet? `pnpm sample && pnpm days` makes **made-up** data to
@@ -24,7 +24,7 @@ try the app. Delete `data/raw/sample.csv` before preparing the real data.
 
 ## Syncing data
 
-The **Sync** button (⟳, top right) keeps this PC's 1-minute data current.
+The **Sync** button (bottom of the left nav) keeps this PC's 1-minute data current.
 It only works under `pnpm dev`, which runs the download for the page.
 
 - Each PC keeps its own **cursor** in `data/sync.json` (git-ignored):
@@ -52,34 +52,36 @@ It only works under `pnpm dev`, which runs the download for the page.
 - **← / →** step through trading days; or pick a date. Each new day opens
   fitted to the screen with the price axis in auto-scale, even if you had
   dragged or zoomed the axis on the previous day.
-- **F** (or the fit button next to sync) fits the whole day back on screen and turns price auto-scale back on.
+- **F** (or the fit button in the top bar) fits the whole day back on screen and turns price auto-scale back on.
 - The **chevron** at the top-left of the chart's title box collapses it to the
   title line (date) and expands it again; PNGs follow the same state.
-- **H** (or the eye button) hides / shows the whole indicator overlay: lines,
+- **H** (or **Overlay** at the bottom of the left nav) hides / shows the whole indicator overlay: lines,
   bands, areas, curves and colour key. Order boxes and the title stay.
 - Each day (on screen and in every PNG) runs from the **Asian session start,
   20:00 New York the evening before**, to the **daily 1-hour market break,
-  17:00 New York** (02:30 IST in US summer time, 03:30 IST in winter). Change it in `indicators/config.json` → `view.startNY` /
+  17:00 New York** (02:30 IST in US summer time, 03:30 IST in winter). Change it in `app.config.json` → `view.startNY` /
   `view.endNY`. A start later than the end begins the previous evening.
 - **Overnight context**: before 09:00 New York, candles are merged into 5-minute
   candles so Asia, London and the New York morning fit on one wide picture.
   Untick to see 1-minute.
-- **Layout**: feature nav on the left (Chart now; Diary and Analysis are
-  placeholders), the chart in the middle, and a **Settings** panel on the right
-  (indicators, display toggles, lines). The sliders icon at the top right
-  collapses or opens the panel; the choice is remembered.
+- **Layout**: pages in the left nav, each with its own URL: **Chart**
+  (`/chart/#YYYY-MM-DD`), **Backtests** (`/backtests`, saved backtest runs) and
+  **Journal** (`/journal`, not built yet). The nav's bottom group holds the open
+  page's actions (on the chart: Overlay, Sync, Settings). The top bar reads
+  Long · Short · Run strategy | screenshot · date-range screenshots | fit. **Settings** opens a popup with one tab each for
+  Indicators, Lines, Strategy, Trading and Display (the last tab is remembered).
 - **Lines** (in Settings): every line with its price; untick a group to hide it.
 - **Screenshots**: the camera icon (top right) saves this day; the calendar icon
   next to it exports a date range. In Chrome you pick a folder once
   and every day is saved into it as `YYYY-MM-DD.png`. Size is set in
-  `indicators/config.json` → `export` (default 3440×1440). PNGs come out at
+  `app.config.json` → `export` (default 3440×1440). PNGs come out at
   exactly that size on any screen, Retina included.
 
 ### Order previews (visual only)
 
 Like TradingView's long / short position tool. **Nothing is sent to a broker.**
 
-- **Long / Short** (top bar) drops a box in the middle of the chart; drag it
+- **Long / Short** (top bar) drops a box just below the buttons; drag it
   into place. Or **right-click** the chart → *Long preview* / *Short preview* at
   that price. Target is light blue, stop is light red; it starts at 1 : 2.
 - **Drag** the target or stop edge, the entry line, the left/right edge, or the
@@ -120,9 +122,11 @@ dotted = middle**. The colour key is drawn on every picture.
 
 The app only draws what the indicator returns:
 
-- `indicators/config.json` — session times, colours, widths, styles, on/off.
-- `indicators/box_range_kit.ts` — the calculations. It gets one day's bars and
-  returns `lines`, `bands`, `areas` and `curves` (see `indicators/types.ts`).
+- `pine/indicator/box_range_kit/config.json` — session times, colours, widths, styles, on/off.
+- `pine/indicator/box_range_kit/box_range_kit.ts` — the calculations, next to the Pine script
+  they port. It gets one day's bars and returns `lines`, `bands`, `areas` and
+  `curves` (see `lib/types.ts`).
+- `app.config.json` — symbol, time zones, chart window, export size, events.
 
 Save either file and the viewer reloads on the same day.
 
@@ -132,8 +136,17 @@ Settings → Indicators → **+ Load indicator script…** picks a `.js` indicat
 (plus its `.json` settings, if it has one). It draws alongside Box Range Kit,
 on screen and in PNGs. Each indicator has an on/off switch, plus reload,
 settings and remove icons. Loaded indicators are kept between visits. How to
-write one: [indicators/README.md](indicators/README.md). For an example, see
-`indicators/examples/ny_open.js`.
+write one: [pine/indicator/README.md](pine/indicator/README.md).
+
+## Strategy backtests
+
+**Settings → Strategy → + Load strategy script…** loads a strategy (plain JS, plus an optional `.json`). **Run backtest…** (or the toolbar's chart-line button) asks for the strategy, From and To dates, trading capital and risk per trade (default $20). It then shows:
+- the final balance, the total deposited and the net P&L (when the balance can't cover the next trade's risk, another deposit of the capital is added)
+- a line chart of the balance and deposits
+- the headline stats
+- the trade list (click a trade to open its day)
+
+Every run is listed in the bottom panel's **Backtests** tab: right-click a run to show or hide it on the chart, open its details or delete it. The newest run is shown on the chart by default. The active run's trades are drawn on the chart: the target zone is light green if the target was hit, the stop zone light red if the stop was hit, and the other side is light grey. The contract and fill rules are in `pine/strategy/README.md`, and the example is `pine/strategy/asia_sweep/asia_sweep.js`, next to its TradingView twin `asia_sweep.pine`.
 
 ## Reaction table (for analysis)
 

@@ -1,8 +1,8 @@
 // Builds the DayContext an indicator receives, from the prepared data files.
 // Used by both the browser viewer and the Node scripts.
 
-import type { Bar, DayContext, PeriodBar } from "../indicators/types";
-import { addDays, sessionRange, weekKey, zoned } from "../indicators/time";
+import type { Bar, DayContext, PeriodBar } from "./types";
+import { addDays, sessionRange, weekKey, zoned } from "./time";
 
 export interface DayFile {
   date: string;

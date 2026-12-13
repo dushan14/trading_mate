@@ -1,12 +1,13 @@
-// Box Range Kit — the lines from pine/box_range_kit.pine, rebuilt for the viewer.
+// Box Range Kit — the lines from the Pine script, rebuilt for the viewer
+// (box_range_kit.pine in this folder).
 //
 // Input: one trading day (1-minute bars + previous days/weeks).
 // Output: labelled, colour-coded lines, bands, shaded areas and curves.
-// Everything visual comes from config.json; edit and save either file and
+// Everything visual comes from config.json in this folder; edit and save either file and
 // the viewer reloads.
 
-import type { Area, Band, Bar, Curve, DayContext, IndicatorOutput, Line, LineStyle } from "./types";
-import { sessionRange, zoned } from "./time";
+import type { Area, Band, Bar, Curve, DayContext, IndicatorOutput, Line, LineStyle } from "../../../lib/types";
+import { sessionRange, zoned } from "../../../lib/time";
 
 type Cfg = any;
 

@@ -7,7 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { addDays, zoned, wallClock } from "../indicators/time";
+import { addDays, zoned, wallClock } from "../lib/time";
 
 const root = path.resolve(import.meta.dirname, "..");
 let seed = 42;

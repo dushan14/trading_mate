@@ -10,8 +10,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { addDays, wallClock, weekKey, minutesOf } from "../indicators/time";
-import config from "../indicators/config.json" with { type: "json" };
+import { addDays, wallClock, weekKey, minutesOf } from "../lib/time";
+import config from "../app.config.json" with { type: "json" };
 
 const root = path.resolve(import.meta.dirname, "..");
 const rawDir = path.join(root, "data/raw");

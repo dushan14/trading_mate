@@ -1,0 +1,66 @@
+// This Pine Script™ code is subject to the terms of the Mozilla Public License 2.0
+// Asia sweep (2R): the TradingView twin of asia_sweep.js in this folder.
+// Use it on a 1-minute chart to compare with the Trading Mate backtest.
+//
+// Rules (New York time):
+//   Asia range = high / low of 20:00 (previous evening) → 02:00.
+//   Short: a candle trades above the Asia high and closes back below it.
+//   Long:  a candle trades below the Asia low and closes back above it.
+//   Entry at the candle's close; stop at the sweep extreme (that candle's high / low);
+//   target = rr × the stop distance. Signals 02:00 → 16:00, one position at a time,
+//   anything open is closed at the 15:59 candle's close.
+//   Size = risk USD / (stop distance × USD per point), as in the viewer.
+//
+// Known differences from the viewer:
+//   - Inside one candle, TradingView's broker emulator guesses the path from the
+//     open (e.g. open near the high → high first). The viewer always checks the
+//     stop first, so a candle that touches both counts as -1R there.
+//   - TradingView's data (CME NQ or another CFD feed) differs a few points from
+//     the Dukascopy CFD the viewer uses.
+//@version=6
+strategy("Asia sweep (2R)", overlay = true, process_orders_on_close = true, pyramiding = 0,
+     initial_capital = 100, default_qty_type = strategy.fixed, commission_value = 0, margin_long = 0.2, margin_short = 0.2)
+
+riskUsd   = input.float(20, "Risk per trade (USD)", minval = 0.01)
+usdPerPt  = input.float(1, "USD per point per contract", minval = 0.0001, tooltip = "1 for a 1-contract CFD; 20 for NQ, 2 for MNQ")
+rr        = input.float(2, "Reward : risk", minval = 0.1)
+minStop   = input.float(1, "Min stop distance (points)", minval = 0)
+asiaSess  = input.session("2000-0200", "Asia session (NY)")
+tradeSess = input.session("0200-1559", "Signal window (NY)", tooltip = "Signal candles that open in this window; the entry is at their close.")
+flatHour  = input.int(15, "Flatten at candle (hour, NY)")
+flatMin   = input.int(59, "Flatten at candle (minute, NY)")
+
+tz = "America/New_York"
+
+inAsia  = not na(time(timeframe.period, asiaSess, tz))
+inTrade = not na(time(timeframe.period, tradeSess, tz))
+
+var float asiaH = na
+var float asiaL = na
+if inAsia and not inAsia[1]
+    asiaH := high
+    asiaL := low
+else if inAsia
+    asiaH := math.max(asiaH, high)
+    asiaL := math.min(asiaL, low)
+
+flat = strategy.position_size == 0
+shortSig = inTrade and not inAsia and flat and high > asiaH and close < asiaH and high - close >= minStop
+longSig  = inTrade and not inAsia and flat and low < asiaL and close > asiaL and close - low >= minStop and not shortSig
+
+if shortSig
+    stopPx = high
+    tgtPx  = close - rr * (high - close)
+    strategy.entry("Short", strategy.short, qty = riskUsd / ((high - close) * usdPerPt), comment = "Asia H sweep")
+    strategy.exit("Short x", "Short", stop = stopPx, limit = tgtPx)
+if longSig
+    stopPx = low
+    tgtPx  = close + rr * (close - low)
+    strategy.entry("Long", strategy.long, qty = riskUsd / ((close - low) * usdPerPt), comment = "Asia L sweep")
+    strategy.exit("Long x", "Long", stop = stopPx, limit = tgtPx)
+
+if hour(time, tz) == flatHour and minute(time, tz) == flatMin
+    strategy.close_all(comment = "16:00")
+
+plot(inAsia ? na : asiaH, "Asia H", color.new(#E91E63, 0), 1, plot.style_linebr)
+plot(inAsia ? na : asiaL, "Asia L", color.new(#E91E63, 0), 1, plot.style_linebr)

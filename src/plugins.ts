@@ -6,9 +6,14 @@
 // are kept too, so "Reload" re-reads the same file without picking it again.
 
 import { fromModule, type PluginModule } from "../lib/plugin";
+import { tx as dbTx } from "./db";
+
+export type PluginKind = "indicator" | "strategy";
 
 export interface PluginRecord {
   id: string;
+  /** Missing on records saved before strategies existed: those are indicators. */
+  kind?: PluginKind;
   fileName: string;
   source: string;
   configName?: string;
@@ -26,26 +31,9 @@ export interface LoadedPlugin {
   error?: string;
 }
 
-// ── IndexedDB ──────────────────────────────────────────────────────────
-const DB = "trading-mate";
+// ── IndexedDB (src/db.ts) ──────────────────────────────────────────────
 const STORE = "indicators";
-
-function db(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id" });
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const d = await db();
-  return new Promise((resolve, reject) => {
-    const req = fn(d.transaction(STORE, mode).objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
-}
+const tx = <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => dbTx<T>(STORE, mode, fn);
 export async function saveRecord(rec: PluginRecord) {
   try {
     await tx("readwrite", (s) => s.put(rec));
@@ -77,9 +65,9 @@ async function hydrate(rec: PluginRecord): Promise<LoadedPlugin> {
 }
 export const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export async function restorePlugins(): Promise<LoadedPlugin[]> {
+export async function restorePlugins(kind: PluginKind = "indicator"): Promise<LoadedPlugin[]> {
   try {
-    const recs = await allRecords();
+    const recs = (await allRecords()).filter((r) => (r.kind ?? "indicator") === kind);
     return Promise.all(recs.map(hydrate));
   } catch {
     return [];
@@ -93,12 +81,12 @@ interface Picked {
 }
 const hasFsa = () => "showOpenFilePicker" in window;
 
-async function pick(accept: string[], multiple: boolean): Promise<Picked[]> {
+async function pick(accept: string[], multiple: boolean, description = "Indicator files"): Promise<Picked[]> {
   if (hasFsa()) {
     try {
       const handles: any[] = await (window as any).showOpenFilePicker({
         multiple,
-        types: [{ description: "Indicator files", accept: { "text/javascript": accept.filter((a) => a !== ".json"), ...(accept.includes(".json") ? { "application/json": [".json"] } : {}) } }],
+        types: [{ description, accept: { "text/javascript": accept.filter((a) => a !== ".json"), ...(accept.includes(".json") ? { "application/json": [".json"] } : {}) } }],
       });
       return Promise.all(handles.map(async (h) => ({ file: await h.getFile(), handle: h })));
     } catch (e: any) {
@@ -126,16 +114,17 @@ const base = (n: string) => n.replace(/\.[^.]+$/, "");
  * A JSON pairs with the JS file of the same base name, or with the only JS
  * file picked.
  */
-export async function pickNew(): Promise<LoadedPlugin[]> {
-  const picked = await pick([".js", ".mjs", ".json"], true);
+export async function pickNew(kind: PluginKind = "indicator"): Promise<LoadedPlugin[]> {
+  const picked = await pick([".js", ".mjs", ".json"], true, kind === "strategy" ? "Strategy files" : "Indicator files");
   const js = picked.filter((p) => isJs(p.file.name));
   const json = picked.filter((p) => isJson(p.file.name));
-  if (!js.length && json.length) throw new Error("Pick the indicator's .js file (with its .json, if it has one).");
+  if (!js.length && json.length) throw new Error(`Pick the ${kind}'s .js file (with its .json, if it has one).`);
   const out: LoadedPlugin[] = [];
   for (const p of js) {
     const cfg = json.find((j) => base(j.file.name) === base(p.file.name)) ?? (js.length === 1 && json.length === 1 ? json[0] : undefined);
     const rec: PluginRecord = {
       id: crypto.randomUUID(),
+      kind,
       fileName: p.file.name,
       source: await p.file.text(),
       config: {},

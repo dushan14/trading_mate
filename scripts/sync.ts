@@ -19,7 +19,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { addDays } from "../indicators/time";
+import { addDays } from "../lib/time";
 import { prepareDays, rawFiles } from "./prepare-days";
 
 // dukascopy-node's ESM build is broken under Node 24; its CommonJS build works.

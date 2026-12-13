@@ -1,4 +1,4 @@
-// The Sync button in the toolbar: shows what this PC has, downloads new days
+// The Sync button at the bottom of the left nav: shows what this PC has, downloads new days
 // (or older ones) through the dev server (vite.config.ts → scripts/sync.ts),
 // then tells the app to reload its day list.
 
@@ -58,7 +58,7 @@ export function initSync(onSynced: () => Promise<void>) {
     msg.textContent = "";
     info.innerHTML = `<p class="hint">Checking…</p>`;
     try {
-      const res = await fetch("api/sync/status");
+      const res = await fetch("/api/sync/status");
       if (!res.ok) throw new Error();
       status = (await res.json()) as Status;
     } catch {
@@ -117,7 +117,7 @@ export function initSync(onSynced: () => Promise<void>) {
     progText.textContent = "Starting…";
     let last: Line | null = null;
     try {
-      const res = await fetch(`api/sync/run?${new URLSearchParams(params)}`, { method: "POST", signal: abort.signal });
+      const res = await fetch(`/api/sync/run?${new URLSearchParams(params)}`, { method: "POST", signal: abort.signal });
       if (!res.body) throw new Error(`Sync failed (${res.status})`);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";
@@ -149,7 +149,7 @@ export function initSync(onSynced: () => Promise<void>) {
         progText.textContent = "Stopping after the days in flight…";
         for (let i = 0; i < 120; i++) {
           await new Promise((r) => setTimeout(r, 1000));
-          const s = await fetch("api/sync/status").then((r) => r.json()).catch(() => null);
+          const s = await fetch("/api/sync/status").then((r) => r.json()).catch(() => null);
           if (s && !s.running) break;
         }
         await onSynced();

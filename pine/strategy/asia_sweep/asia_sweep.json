@@ -1,0 +1,8 @@
+{
+  "asiaStart": "20:00",
+  "asiaEnd": "02:00",
+  "tradeFrom": "02:00",
+  "tradeUntil": "16:00",
+  "rr": 2,
+  "minStopPts": 1
+}

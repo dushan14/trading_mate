@@ -6,8 +6,9 @@ pick a `.js` file. If the indicator has a settings file, pick its `.json` at
 the same time. A loaded indicator draws on the chart and in every PNG, the
 same way Box Range Kit does. It stays loaded after a page reload.
 
-A working example is in [examples/ny_open.js](examples/ny_open.js), with its
-settings in [examples/ny_open.json](examples/ny_open.json).
+Indicators translated from a Pine script go in their own folder here, next to
+the `.pine` file (like `box_range_kit/`). The built-in Box Range Kit is
+TypeScript and compiled into the app; a loaded indicator must be plain JS.
 
 ## The contract
 
@@ -39,7 +40,8 @@ export default function (ctx, config) {
 | `viewStart`, `viewEnd` | The chart window, in epoch ms. |
 
 All times are epoch milliseconds. To work in New York time, use
-`Intl.DateTimeFormat` with `timeZone: "America/New_York"`, as the example does.
+`Intl.DateTimeFormat` with `timeZone: "America/New_York"`, as
+`../strategy/asia_sweep/asia_sweep.js` does.
 
 ### What it returns
 
@@ -88,7 +90,7 @@ JSON. The `{ }` icon loads or replaces the settings file.
 ## In the reaction table
 
 ```bash
-pnpm events --indicator indicators/examples/ny_open.js --config indicators/examples/ny_open.json
+pnpm events --indicator pine/indicator/my_indicator/my_indicator.js --config pine/indicator/my_indicator/my_indicator.json
 ```
 
 Repeat `--indicator` to add several (`--config` applies to the `--indicator`

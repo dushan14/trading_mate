@@ -1,18 +1,56 @@
 import { createChart, CandlestickSeries, LineSeries, LineStyle as LwLineStyle, type IChartApi, type ISeriesApi, type UTCTimestamp, type Time } from "lightweight-charts";
-import config from "../indicators/config.json";
-import indicator from "../indicators/box_range_kit";
-import type { Bar, IndicatorOutput, LineStyle } from "../indicators/types";
-import { fmtTime, wallClock, zoned } from "../indicators/time";
+import appConfig from "../app.config.json";
+import boxRangeKitConfig from "../pine/indicator/box_range_kit/config.json";
+import indicator from "../pine/indicator/box_range_kit/box_range_kit";
+import type { Bar, IndicatorOutput, LineStyle } from "../lib/types";
+import { fmtTime, wallClock, zoned } from "../lib/time";
 import { buildContext, type DayFile, type IndexFile } from "../lib/context";
 import { Overlay, fmtPrice } from "./overlay";
 import { OrderTool, type TradingSettings } from "./orders";
 import { initSync } from "./sync";
+import { StrategyUI } from "./strategy";
 import { runPlugin } from "../lib/plugin";
 import { clearConfig, deleteRecord, errText, pickConfig, pickNew, reload, restorePlugins, saveRecord, canKeepHandles, type LoadedPlugin } from "./plugins";
 import "./style.css";
 
-const cfg: any = config;
+/** App settings (time zones, view, export) plus the Box Range Kit settings, as one object. */
+const cfg: any = { ...appConfig, ...boxRangeKitConfig };
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// ── Pages ──────────────────────────────────────────────────────────────
+// The path says which page is open: /chart/#YYYY-MM-DD, /backtests, /journal.
+// Anything else (e.g. "/") opens the chart. The Vite dev server answers every
+// path with index.html, so these URLs can be reloaded and bookmarked.
+type Page = "chart" | "backtests" | "journal";
+const PAGES: Record<Page, string> = { chart: "pageChart", backtests: "pageBacktests", journal: "pageJournal" };
+const pageFromPath = (path: string): Page => (path.startsWith("/backtests") ? "backtests" : path.startsWith("/journal") ? "journal" : "chart");
+let page: Page = pageFromPath(location.pathname);
+const urlFor = (p: Page, date = current) => (p === "chart" ? `/chart/${date ? `#${date}` : ""}` : `/${p}`);
+
+/** Shows a page. `push` adds a browser-history entry (nav clicks); otherwise the URL is replaced. */
+function showPage(p: Page, push: boolean, date?: string) {
+  page = p;
+  const url = urlFor(p, date ?? current);
+  if (location.pathname + location.hash !== url) {
+    if (push) history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
+  }
+  for (const [k, id] of Object.entries(PAGES)) $(id).hidden = k !== p;
+  document.querySelectorAll<HTMLElement>(".rail-item[data-page]").forEach((a) => a.classList.toggle("active", a.dataset.page === p));
+  // The rail's bottom group holds the open page's own actions.
+  document.querySelectorAll<HTMLElement>(".rail-foot[data-page]").forEach((f) => (f.hidden = f.dataset.page !== p));
+}
+document.querySelectorAll<HTMLAnchorElement>(".rail-item[data-page]").forEach((a) =>
+  a.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (!a.classList.contains("disabled")) showPage(a.dataset.page as Page, true);
+  })
+);
+window.addEventListener("popstate", () => {
+  showPage(pageFromPath(location.pathname), false);
+  const d = location.hash.slice(1);
+  if (page === "chart" && d && d !== current && dates.includes(d)) render(d);
+});
 
 // ── State ──────────────────────────────────────────────────────────────
 let index: IndexFile;
@@ -33,9 +71,9 @@ const hideKey = (runId: string, group: string) => (runId === BUILTIN ? group : `
 const isHidden = (runId: string, group: string) => prefs.hidden.includes(hideKey(runId, group));
 const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-type Prefs = { context: boolean; hidden: string[]; legend: boolean; panel: boolean; builtin: boolean; overlay: boolean };
+type Prefs = { context: boolean; hidden: string[]; legend: boolean; builtin: boolean; overlay: boolean };
 function loadPrefs(): Prefs {
-  const defaults: Prefs = { context: true, hidden: [], legend: true, panel: true, builtin: true, overlay: true };
+  const defaults: Prefs = { context: true, hidden: [], legend: true, builtin: true, overlay: true };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem("brk-prefs") || "{}") };
   } catch {
@@ -52,7 +90,9 @@ function savePrefs() {
 const chartEl = $("chart");
 const chart: IChartApi = createChart(chartEl, {
   autoSize: true,
-  layout: { background: { color: "#ffffff" }, textColor: "#333", fontSize: 12 },
+  // No logo on the chart: the attribution Lightweight Charts asks for is the
+  // "Charts by TradingView" link in the settings popup's footer.
+  layout: { background: { color: "#ffffff" }, textColor: "#333", fontSize: 12, attributionLogo: false },
   grid: { vertLines: { visible: false }, horzLines: { visible: false } },
   rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.05 } },
   timeScale: {
@@ -83,6 +123,83 @@ candles.attachPrimitive(overlay);
 /** Long / short position previews (right-click the chart). */
 const orders = new OrderTool(chart, chartEl, overlay, document.querySelector<HTMLElement>(".stage")!, $("dock"), (t) => `${fmtTime(t, cfg.displayTimeZone)} IST`);
 let ordersDate = "";
+// Bottom panel tabs: Orders (order previews) and Backtests (saved strategy runs).
+const dockEl = $("dock");
+function setDockTab(tab: string, open = false) {
+  try {
+    localStorage.setItem("brk-dock-tab", tab);
+  } catch {}
+  dockEl.querySelectorAll<HTMLElement>("[data-for]").forEach((el) => (el.hidden = el.dataset.for !== tab));
+  dockEl.querySelectorAll<HTMLElement>(".dock-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  if (open && dockEl.classList.contains("collapsed")) dockEl.querySelector<HTMLElement>(".dock-toggle")!.click();
+}
+dockEl.querySelectorAll<HTMLElement>(".dock-tab").forEach((b) => b.addEventListener("click", () => setDockTab(b.dataset.tab!, true)));
+// Drag the panel's top edge to change its height (remembered between visits).
+{
+  const MIN_H = 80;
+  const maxH = () => Math.max(MIN_H, window.innerHeight - 260);
+  const setH = (h: number) => {
+    const v = Math.round(Math.min(maxH(), Math.max(MIN_H, h)));
+    dockEl.style.setProperty("--dock-h", `${v}px`);
+    return v;
+  };
+  const saved = Number(localStorage.getItem("brk-dock-h"));
+  if (saved > 0) setH(saved);
+  let drag: { y: number; h: number } | null = null;
+  dockEl.querySelector<HTMLElement>(".dock-resize")!.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const body = dockEl.querySelector<HTMLElement>(".dock-body:not([hidden])")!;
+    drag = { y: e.clientY, h: body.getBoundingClientRect().height };
+    dockEl.classList.add("resizing");
+    document.body.classList.add("dock-resizing");
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (drag) setH(drag.h + (drag.y - e.clientY));
+  });
+  window.addEventListener("mouseup", () => {
+    if (!drag) return;
+    drag = null;
+    dockEl.classList.remove("resizing");
+    document.body.classList.remove("dock-resizing");
+    const h = parseInt(dockEl.style.getPropertyValue("--dock-h"));
+    if (h) {
+      try {
+        localStorage.setItem("brk-dock-h", String(h));
+      } catch {}
+    }
+  });
+}
+setDockTab(localStorage.getItem("brk-dock-tab") === "backtests" ? "backtests" : "orders");
+
+/** Strategy backtests: Settings → Strategy, the toolbar button, and trades drawn on the chart. */
+const strategy = new StrategyUI({
+  overlay,
+  panelList: $("stratList"),
+  loadButton: $("loadStrat"),
+  runButton: $("runStrat"),
+  msg: $("stratMsg"),
+  dayInfo: $("stratDay"),
+  showToggle: $<HTMLInputElement>("stratShow"),
+  dockBody: $("btDock"),
+  dockCount: $("btCount"),
+  showDock: () => setDockTab("backtests", true),
+  savedBody: $("savedList"),
+  showChart: (d) => {
+    showPage("chart", true, d);
+    goTo(d);
+  },
+  dates: () => dates,
+  index: () => index,
+  cfg,
+  trading: () => orders.settings,
+  // Trade rows and the balance line open a day: switch to the chart first.
+  goTo: (d) => {
+    showPage("chart", true, d);
+    goTo(d);
+  },
+});
+$("btOpen").addEventListener("click", () => strategy.open());
+$("btDockRun").addEventListener("click", () => strategy.open());
 let curveSeries: ISeriesApi<"Line">[] = [];
 
 /**
@@ -104,7 +221,7 @@ const lwStyle = (s: LineStyle) => (s === "dashed" ? LwLineStyle.Dashed : s === "
 async function loadDay(date: string): Promise<DayFile> {
   let d = dayCache.get(date);
   if (!d) {
-    const res = await fetch(`data/days/${date}.json`, { cache: "no-cache" });
+    const res = await fetch(`/data/days/${date}.json`, { cache: "no-cache" });
     if (!res.ok) throw new Error(`No data for ${date}`);
     d = (await res.json()) as DayFile;
     dayCache.set(date, d);
@@ -186,7 +303,8 @@ function runAll(ctx: ReturnType<typeof buildContext>): Run[] {
 
 async function render(date: string) {
   current = date;
-  location.hash = date;
+  // Each day is its own history entry (back / forward step through days).
+  if (page === "chart" && location.hash.slice(1) !== date) location.hash = date;
   $<HTMLInputElement>("date").value = date;
   $("status").textContent = "Loading…";
   let day: DayFile;
@@ -198,7 +316,7 @@ async function render(date: string) {
   }
   const ctx = buildContext(day, index, cfg);
   const runs = runAll(ctx);
-  // The eye button in the top bar hides every indicator drawing at once.
+  // The Overlay button (left nav) hides every indicator drawing at once.
   const visibleOf = <T extends { group: string }>(pick: (o: IndicatorOutput) => T[]) =>
     prefs.overlay ? runs.flatMap((r) => pick(r.out).filter((x) => !isHidden(r.id, x.group))) : [];
   const contextUntil = zoned(date, cfg.view.contextUntilNY, cfg.timeZone);
@@ -237,6 +355,7 @@ async function render(date: string) {
     ordersDate = date;
     orders.load(date, ctx.bars);
   }
+  strategy.setDay(date);
   fitView();
   renderLines(runs);
   renderIndicators();
@@ -303,7 +422,7 @@ function renderIndicators() {
 
   const builtin = document.createElement("div");
   builtin.className = "card ind";
-  builtin.innerHTML = `<div class="ind-main"><div class="ind-name">Box Range Kit</div><div class="ind-sub">Built in · indicators/box_range_kit.ts</div></div>${switchHtml(prefs.builtin)}`;
+  builtin.innerHTML = `<div class="ind-main"><div class="ind-name">Box Range Kit</div><div class="ind-sub">Built in · pine/indicator/box_range_kit/box_range_kit.ts</div></div>${switchHtml(prefs.builtin)}`;
   builtin.querySelector("input")!.addEventListener("change", (e) => {
     prefs.builtin = (e.target as HTMLInputElement).checked;
     savePrefs();
@@ -400,13 +519,13 @@ for (const [key, id] of tradeFields) {
     else inp.value = String(orders.settings[key]);
   });
 }
-// Top bar: fit the whole day on screen, and show / hide the indicator overlay.
+// Top bar: fit the whole day on screen. Left nav bottom: show / hide the indicator overlay.
 $("fit").addEventListener("click", fitView);
 function syncOverlayButton() {
   const b = $("overlayToggle");
   b.classList.toggle("off", !prefs.overlay);
   b.title = prefs.overlay ? "Hide indicator overlay (H)" : "Show indicator overlay (H)";
-  b.innerHTML = prefs.overlay ? EYE.on : EYE.off;
+  b.innerHTML = `${prefs.overlay ? EYE.on : EYE.off}<span>Overlay</span>`;
 }
 function toggleOverlay() {
   prefs.overlay = !prefs.overlay;
@@ -417,8 +536,9 @@ function toggleOverlay() {
 $("overlayToggle").addEventListener("click", toggleOverlay);
 syncOverlayButton();
 
-$("placeLong").addEventListener("click", () => orders.placeCenter("long"));
-$("placeShort").addEventListener("click", () => orders.placeCenter("short"));
+// New previews appear just below the Long / Short buttons.
+$("placeLong").addEventListener("click", () => orders.placeBelow("long", $("placeLong").parentElement!));
+$("placeShort").addEventListener("click", () => orders.placeBelow("short", $("placeLong").parentElement!));
 
 // ── Navigation ─────────────────────────────────────────────────────────
 function step(n: number) {
@@ -452,14 +572,36 @@ function setLegend(open: boolean) {
 $<HTMLInputElement>("legend").addEventListener("change", (e) => setLegend((e.target as HTMLInputElement).checked));
 $("legendToggle").addEventListener("click", () => setLegend(!prefs.legend));
 setLegend(prefs.legend);
-// Right settings panel: collapsible, remembered between visits.
-function setPanel(open: boolean) {
-  prefs.panel = open;
-  savePrefs();
-  document.body.classList.toggle("panel-collapsed", !open);
+// Settings popup (left nav → Settings): one tab per section, last tab remembered.
+const settingsBack = $("settingsBack");
+function setSettingsTab(tab: string) {
+  try {
+    localStorage.setItem("brk-settings-tab", tab);
+  } catch {}
+  settingsBack.querySelectorAll<HTMLElement>(".set-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  settingsBack.querySelectorAll<HTMLElement>(".set-pane").forEach((p) => (p.hidden = p.dataset.tab !== tab));
 }
-setPanel(prefs.panel);
-// Refit whenever the chart area changes width (panel toggled, window resized).
+function setSettings(open: boolean) {
+  settingsBack.hidden = !open;
+  $("settingsOpen").classList.toggle("open", open);
+}
+settingsBack.querySelectorAll<HTMLElement>(".set-tab").forEach((b) => b.addEventListener("click", () => setSettingsTab(b.dataset.tab!)));
+setSettingsTab(localStorage.getItem("brk-settings-tab") || "indicators");
+$("settingsOpen").addEventListener("click", () => setSettings(settingsBack.hidden !== false));
+$("settingsClose").addEventListener("click", () => setSettings(false));
+settingsBack.addEventListener("mousedown", (e) => {
+  if (e.target === settingsBack) setSettings(false);
+});
+// Esc closes settings, unless the backtest popup is open on top of it (that one closes first).
+// Capture phase: runs before the backtest popup's own Esc handler hides it.
+document.addEventListener(
+  "keydown",
+  (e) => {
+    if (e.key === "Escape" && !document.querySelector(".modal-back.bt-back:not([hidden])")) setSettings(false);
+  },
+  true
+);
+// Refit whenever the chart area changes width (window resized).
 let stageWidth = 0;
 new ResizeObserver(([entry]) => {
   const w = Math.round(entry.contentRect.width);
@@ -467,8 +609,6 @@ new ResizeObserver(([entry]) => {
   stageWidth = w;
   requestAnimationFrame(() => chart.timeScale().fitContent());
 }).observe(document.querySelector(".stage")!);
-$("panelToggle").addEventListener("click", () => setPanel(!prefs.panel));
-$("panelClose").addEventListener("click", () => setPanel(false));
 
 // Date-range export popover above the screenshot button.
 const rangePop = $("rangePop");
@@ -487,12 +627,14 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") setRangePop(false);
   const el = e.target as HTMLElement;
   if ((el.tagName === "INPUT" && (el as HTMLInputElement).type !== "checkbox") || el.tagName === "TEXTAREA") return;
+  if (page !== "chart") return;
   if (e.key === "ArrowLeft") step(-1);
   else if (e.key === "ArrowRight") step(1);
   else if (e.key === "f") fitView();
   else if (e.key === "h") toggleOverlay();
 });
 window.addEventListener("hashchange", () => {
+  if (page !== "chart") return;
   const d = location.hash.slice(1);
   if (d && d !== current && dates.includes(d)) render(d);
 });
@@ -580,6 +722,7 @@ $("exportRange").addEventListener("click", async () => {
 
 // ── Start ──────────────────────────────────────────────────────────────
 (async () => {
+  showPage(page, false, location.hash.slice(1) || undefined);
   renderIndicators();
   // Saved indicators come back in the background; the chart doesn't wait for them.
   restorePlugins().then(async (restored) => {
@@ -596,9 +739,9 @@ $("exportRange").addEventListener("click", async () => {
 
 /** Reads data/index.json into `index` and `dates`. False if there is no data yet. */
 async function loadIndex(): Promise<boolean> {
-  const res = await fetch("data/index.json", { cache: "no-store" });
+  const res = await fetch("/data/index.json", { cache: "no-store" });
   if (!res.ok) {
-    $("status").textContent = "No data yet: use Sync (the ⟳ button) to download it.";
+    $("status").textContent = "No data yet: use Sync (bottom of the left nav) to download it.";
     return false;
   }
   index = (await res.json()) as IndexFile;

@@ -3,7 +3,7 @@
 // Shared by the browser viewer and the Node scripts, so both check a plugin's
 // output the same way before using it.
 
-import type { Area, Band, Curve, DayContext, Indicator, IndicatorOutput, Line, LineStyle } from "../indicators/types";
+import type { Area, Band, Curve, DayContext, Indicator, IndicatorOutput, Line, LineStyle } from "./types";
 
 export interface PluginModule {
   /** The indicator function. */

@@ -1,8 +1,8 @@
 // Finds every time price comes to a key line and measures what happened next.
 // Same indicator output as the viewer, so the table and the pictures agree.
 
-import type { Bar, IndicatorOutput, Line } from "../indicators/types";
-import { fmtTime, wallClock, zoned } from "../indicators/time";
+import type { Bar, IndicatorOutput, Line } from "./types";
+import { fmtTime, wallClock, zoned } from "./time";
 
 export interface ReactionEvent {
   date: string;

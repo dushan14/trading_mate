@@ -1,0 +1,18 @@
+{
+  "symbol": "NAS100 (Dukascopy USATECH.IDX/USD, bid)",
+  "timeZone": "America/New_York",
+  "displayTimeZone": "Asia/Kolkata",
+  "view": {"startNY": "20:00", "endNY": "17:00", "contextUntilNY": "09:00", "contextMinutes": 5},
+  "cfdDayStartNY": "18:00",
+  "events": {
+    "fromNY": "09:30",
+    "untilDisplayTZ": "02:00",
+    "touchToleranceBox": 0.05,
+    "resetDistanceBox": 0.25,
+    "reactionBox": 0.3,
+    "reactionWindowMin": 15,
+    "horizonsMin": [5, 15, 30, 60],
+    "confluenceBox": 0.1
+  },
+  "export": {"width": 3440, "height": 1440}
+}

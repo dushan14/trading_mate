@@ -2,7 +2,7 @@
 // title straight onto the chart canvas, so they appear in exported PNGs.
 
 import type { IChartApi, ISeriesApi, ISeriesPrimitive, IPrimitivePaneView, IPrimitivePaneRenderer, SeriesAttachedParameter, Time, Logical } from "lightweight-charts";
-import type { Area, Band, Line, LineStyle } from "../indicators/types";
+import type { Area, Band, Line, LineStyle } from "../lib/types";
 
 export interface OverlayData {
   lines: Line[];
@@ -41,6 +41,8 @@ export class Overlay implements ISeriesPrimitive<Time> {
   private series: ISeriesApi<"Candlestick"> | null = null;
   private request: (() => void) | null = null;
   data: OverlayData | null = null;
+  /** Where the title / colour-key box was last drawn (pane pixels), for painters that sit next to it. */
+  titleBox: { x: number; y: number; w: number; h: number } | null = null;
   /** Extra painters run last on the front layer (e.g. order previews). */
   private readonly extras: ((ctx: CanvasRenderingContext2D, W: number, H: number) => void)[] = [];
   private readonly back: IPrimitivePaneView;
@@ -295,6 +297,7 @@ export class Overlay implements ISeriesPrimitive<Time> {
     const boxW = Math.max(tw, sw, legendCols * colW) + 20;
     const rows = showLegend ? Math.min(4, d.legend.length) : 0;
     const boxH = d.collapsed ? 30 : 44 + rows * 16 + (rows ? 6 : 0);
+    this.titleBox = { x: 8, y: 8, w: boxW, h: boxH };
     ctx.fillStyle = "rgba(255,255,255,0.88)";
     ctx.fillRect(8, 8, boxW, boxH);
     ctx.strokeStyle = "rgba(0,0,0,0.12)";

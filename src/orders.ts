@@ -7,7 +7,7 @@
 
 import type { IChartApi } from "lightweight-charts";
 import { Overlay, fmtPrice } from "./overlay";
-import type { Bar } from "../indicators/types";
+import type { Bar } from "../lib/types";
 
 export type Side = "long" | "short";
 
@@ -164,13 +164,21 @@ export class OrderTool {
     this.renderDock();
   }
 
-  /** Places a box in the middle of the visible chart, ready to drag into place. */
-  placeCenter(side: Side) {
+  /**
+   * Places a box just below a toolbar button (the Long / Short buttons),
+   * ready to drag into place: its left edge under the button, its top a
+   * little below the top of the chart.
+   */
+  placeBelow(side: Side, anchor: HTMLElement) {
     const W = this.chart.timeScale().width();
     const H = this.chartEl.clientHeight;
-    const x = W * 0.45;
+    const r = this.chartEl.getBoundingClientRect();
+    const x = Math.min(Math.max(40, anchor.getBoundingClientRect().left - r.left), W * 0.78);
+    // place() puts the target 12% of the height from the entry and the stop 6%.
+    const top = 28;
+    const entryY = top + H * (side === "long" ? 0.12 : 0.06);
     const t = this.overlay.timeAt(x);
-    const p = this.overlay.priceAt(H / 2);
+    const p = this.overlay.priceAt(entryY);
     if (t === null || p === null) return;
     this.place(side, round(p), t, x);
   }
