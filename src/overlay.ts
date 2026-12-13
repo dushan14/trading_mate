@@ -14,9 +14,12 @@ export interface OverlayData {
   title: string;
   subtitle: string;
   divider?: { t: number; left: string; right: string };
-  boxCaption?: { t: number; price: number; text: string };
   legend: { name: string; color: string; style: LineStyle; width: number }[];
   showLegend: boolean;
+  /** Title box collapsed to the title line only. */
+  collapsed?: boolean;
+  /** Room left of the title for the on-screen collapse button (0 in PNGs). */
+  indent?: number;
 }
 
 const FONT = "12px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
@@ -38,6 +41,8 @@ export class Overlay implements ISeriesPrimitive<Time> {
   private series: ISeriesApi<"Candlestick"> | null = null;
   private request: (() => void) | null = null;
   data: OverlayData | null = null;
+  /** Extra painters run last on the front layer (e.g. order previews). */
+  private readonly extras: ((ctx: CanvasRenderingContext2D, W: number, H: number) => void)[] = [];
   private readonly back: IPrimitivePaneView;
   private readonly front: IPrimitivePaneView;
 
@@ -58,12 +63,20 @@ export class Overlay implements ISeriesPrimitive<Time> {
     this.data = data;
     this.request?.();
   }
+  /** Adds a painter that runs after everything else, on screen and in PNGs. */
+  addPainter(fn: (ctx: CanvasRenderingContext2D, W: number, H: number) => void) {
+    this.extras.push(fn);
+  }
+  /** Asks the chart to repaint (after a painter's data changed). */
+  update() {
+    this.request?.();
+  }
   paneViews() {
     return [this.back, this.front];
   }
 
   /** x pixel for any time, including times between or beyond bars. */
-  private x(t: number): number | null {
+  x(t: number): number | null {
     const d = this.data!;
     const ts = this.chart!.timeScale();
     const n = d.times.length;
@@ -92,8 +105,29 @@ export class Overlay implements ISeriesPrimitive<Time> {
     return c0 + (c1 - c0) * (at - i0);
   }
 
-  private y(p: number): number | null {
-    return this.series!.priceToCoordinate(p);
+  y(p: number): number | null {
+    return this.series?.priceToCoordinate(p) ?? null;
+  }
+
+  /** Price at a pane y pixel. */
+  priceAt(y: number): number | null {
+    return this.series?.coordinateToPrice(y) ?? null;
+  }
+
+  /** Time (ms) at a pane x pixel: the inverse of x(), also between and beyond bars. */
+  timeAt(px: number): number | null {
+    const d = this.data;
+    if (!d || !this.chart || !d.times.length) return null;
+    const ts = this.chart.timeScale();
+    const c0 = ts.logicalToCoordinate(0 as Logical);
+    const c1 = ts.logicalToCoordinate(1 as Logical);
+    if (c0 === null || c1 === null || c1 === c0) return null;
+    const logical = (px - c0) / (c1 - c0) + 0.5;
+    const n = d.times.length;
+    if (logical <= 0) return d.times[0] + logical * d.lengths[0];
+    if (logical >= n - 1) return d.times[n - 1] + (logical - (n - 1)) * d.lengths[n - 1];
+    const i = Math.floor(logical);
+    return d.times[i] + (logical - i) * d.lengths[i];
   }
 
   private renderer(background: boolean): IPrimitivePaneRenderer | null {
@@ -102,7 +136,10 @@ export class Overlay implements ISeriesPrimitive<Time> {
       draw: (target) =>
         target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
           if (background) this.drawBack(ctx, mediaSize.width, mediaSize.height);
-          else this.drawFront(ctx, mediaSize.width, mediaSize.height);
+          else {
+            this.drawFront(ctx, mediaSize.width, mediaSize.height);
+            for (const fn of this.extras) fn(ctx, mediaSize.width, mediaSize.height);
+          }
         }),
     };
   }
@@ -243,32 +280,21 @@ export class Overlay implements ISeriesPrimitive<Time> {
     edgeRow(above, 12, "▲ above:");
     edgeRow(below, H - 10, "▼ below:");
 
-    // Box caption (weekday + date above the box, like the Pine label)
-    if (d.boxCaption) {
-      const x = this.x(d.boxCaption.t);
-      const y = this.y(d.boxCaption.price);
-      if (x !== null && y !== null) {
-        ctx.font = FONT;
-        ctx.fillStyle = "rgba(90,90,90,0.9)";
-        ctx.textAlign = "left";
-        ctx.textBaseline = "bottom";
-        ctx.fillText(d.boxCaption.text, x + 2, y - 4);
-      }
-    }
-
     // Title + colour key, top-left
     let ty = 10;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.font = "600 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    const tw = Math.max(ctx.measureText(d.title).width, 0);
+    const indent = d.indent ?? 0;
+    const tw = Math.max(ctx.measureText(d.title).width, 0) + indent;
     ctx.font = FONT;
-    const sw = ctx.measureText(d.subtitle).width;
-    const legendCols = d.showLegend ? Math.ceil(d.legend.length / 4) : 0;
+    const sw = d.collapsed ? 0 : ctx.measureText(d.subtitle).width;
+    const showLegend = d.showLegend && !d.collapsed;
+    const legendCols = showLegend ? Math.ceil(d.legend.length / 4) : 0;
     const colW = 118;
     const boxW = Math.max(tw, sw, legendCols * colW) + 20;
-    const rows = d.showLegend ? Math.min(4, d.legend.length) : 0;
-    const boxH = 44 + rows * 16 + (rows ? 6 : 0);
+    const rows = showLegend ? Math.min(4, d.legend.length) : 0;
+    const boxH = d.collapsed ? 30 : 44 + rows * 16 + (rows ? 6 : 0);
     ctx.fillStyle = "rgba(255,255,255,0.88)";
     ctx.fillRect(8, 8, boxW, boxH);
     ctx.strokeStyle = "rgba(0,0,0,0.12)";
@@ -276,11 +302,12 @@ export class Overlay implements ISeriesPrimitive<Time> {
     ctx.strokeRect(8.5, 8.5, boxW, boxH);
     ctx.fillStyle = "#111";
     ctx.font = "600 15px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
-    ctx.fillText(d.title, 18, ty + 6);
+    ctx.fillText(d.title, 18 + indent, ty + 6);
+    if (d.collapsed) return;
     ctx.font = FONT;
     ctx.fillStyle = "#555";
     ctx.fillText(d.subtitle, 18, ty + 26);
-    if (d.showLegend) {
+    if (showLegend) {
       d.legend.forEach((item, i) => {
         const col = Math.floor(i / 4);
         const row = i % 4;

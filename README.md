@@ -13,20 +13,50 @@ into `node_modules` and uses it for every script.
 ```bash
 cd ~/Projects/DuduProjects/trading_mate
 pnpm install
-pnpm download      # ~2 years of 1-minute data into data/raw (takes a while)
-pnpm days       # splits it into one file per trading day
 pnpm dev           # opens the viewer in your browser
 ```
 
+Then click **Sync** (⟳ in the toolbar), pick a start date and press
+**Start sync**. See [Syncing data](#syncing-data).
+
 No real data yet? `pnpm sample && pnpm days` makes **made-up** data to
 try the app. Delete `data/raw/sample.csv` before preparing the real data.
+
+## Syncing data
+
+The **Sync** button (⟳, top right) keeps this PC's 1-minute data current.
+It only works under `pnpm dev`, which runs the download for the page.
+
+- Each PC keeps its own **cursor** in `data/sync.json` (git-ignored):
+  `{ "from": "2024-12-13", "to": "2026-12-12" }`, the first and last UTC day
+  on disk. The popup shows that range, the chart's trading days, and what the
+  next sync will fetch.
+- **Sync new days** fetches from the day after `to` up to yesterday, one UTC
+  day at a time into `data/raw/sync/<date>.csv`, moving `to` forward as each
+  day finishes. Today is fetched as well but never counted, because it isn't
+  finished; the next sync fetches it again. Then it rebuilds the chart days
+  (what `pnpm days` does) and reloads the chart.
+- **Older days** (collapsed): pick a date before `from`. It fetches from the
+  day before `from` back to that date, newest first, moving `from` back as it
+  goes, so the range never has gaps.
+- **Stop** finishes the days in flight, keeps them, and rebuilds.
+- A PC that downloaded with `pnpm download` before the cursor existed gets
+  its cursor worked out from the files in `data/raw` the first time.
+- The same thing from the Terminal: `pnpm sync`, `pnpm sync --older 2023-06-01`,
+  `pnpm sync --start 2024-12-13` (first run with no data), `pnpm sync --status`.
+
+`pnpm download` + `pnpm days` still work for a one-off bulk download.
 
 ## Using the viewer
 
 - **← / →** step through trading days; or pick a date. Each new day opens
   fitted to the screen with the price axis in auto-scale, even if you had
   dragged or zoomed the axis on the previous day.
-- **F** fits the whole day back on screen and turns price auto-scale back on.
+- **F** (or the fit button next to sync) fits the whole day back on screen and turns price auto-scale back on.
+- The **chevron** at the top-left of the chart's title box collapses it to the
+  title line (date) and expands it again; PNGs follow the same state.
+- **H** (or the eye button) hides / shows the whole indicator overlay: lines,
+  bands, areas, curves and colour key. Order boxes and the title stay.
 - Each day (on screen and in every PNG) runs from the **Asian session start,
   20:00 New York the evening before**, to the **daily 1-hour market break,
   17:00 New York** (02:30 IST in US summer time, 03:30 IST in winter). Change it in `indicators/config.json` → `view.startNY` /
@@ -44,6 +74,32 @@ try the app. Delete `data/raw/sample.csv` before preparing the real data.
   and every day is saved into it as `YYYY-MM-DD.png`. Size is set in
   `indicators/config.json` → `export` (default 3440×1440). PNGs come out at
   exactly that size on any screen, Retina included.
+
+### Order previews (visual only)
+
+Like TradingView's long / short position tool. **Nothing is sent to a broker.**
+
+- **Long / Short** (top bar) drops a box in the middle of the chart; drag it
+  into place. Or **right-click** the chart → *Long preview* / *Short preview* at
+  that price. Target is light blue, stop is light red; it starts at 1 : 2.
+- **Drag** the target or stop edge, the entry line, the left/right edge, or the
+  body to move the whole box. The pills show the profit at the target, the loss
+  at the stop, and size with risk : reward on the entry line.
+- **Click** a box to open its card: edit entry, or **Loss $**, **Loss %** or
+  **Capital** and the contract size is worked out for you
+  (size = loss ÷ (stop points × $ per point); changing capital keeps the same
+  loss %). Margin = entry × size × $ per point ÷ leverage, with a warning when
+  it is more than the capital. **Del** removes the selected box, **Esc** closes.
+- **Orders panel** (bottom, collapsible): every box on the day with its loss at
+  stop, profit at target, result, P&L in USD and R, and the day total. Result
+  from the 1-minute candles inside the box: it fills when a candle trades
+  through the entry, never resolves on that candle, a candle that reaches both
+  stop and target counts as the stop (-1R), and one still open at the box's
+  right edge is valued at the last close. *Not filled* = price never reached
+  the entry inside the box (counts 0).
+- **Settings → Trading**: capital (default 100 USD), leverage (500), contract
+  size for new boxes (1.5) and $ per point per contract (1). Kept in the browser.
+- Boxes are saved per day in the browser and are drawn into PNG screenshots.
 
 Colour rule: each line family has its own colour; **solid = high, dashed = low,
 dotted = middle**. The colour key is drawn on every picture.
@@ -110,3 +166,5 @@ after price has moved away from it by 25% of the box height.
   count, so the POC can sit a row or two off TradingView's.
 - A trading day is the CFD day: 18:00 New York the evening before → 17:00.
   PDH/PDL and PWH/PWL use these days (weeks start Sunday evening).
+- Unlike the Pine script, the viewer draws no weekday/date label above the
+  09:30 New York box: the date is already in the title box and the top bar.

@@ -32,7 +32,33 @@
           <button id="next" class="icon" title="Next day (→)"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg></button>
         </div>
         <div id="status" class="status"></div>
+        <div class="place">
+          <button id="placeLong" class="long" title="Long preview in the middle of the chart">Long</button>
+          <button id="placeShort" class="short" title="Short preview in the middle of the chart">Short</button>
+        </div>
         <div class="tools">
+          <button id="syncToggle" class="icon" title="Sync data"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-14.3 4.9M4 12a8 8 0 0 1 14.3-4.9M18.5 3v4.2h-4.2M5.5 21v-4.2h4.2" /></svg></button>
+          <div id="syncPop" class="pop sync-pop" hidden>
+            <div class="pop-title">Sync data</div>
+            <div id="syncInfo"></div>
+            <label id="syncStartRow" hidden>Start from <input type="date" id="syncStart" /></label>
+            <button id="syncRun" class="primary">Sync new days</button>
+            <div id="syncProgress" class="sync-progress" hidden>
+              <div class="bar"><i></i></div>
+              <div class="sync-line"><span id="syncText"></span><button id="syncStop" class="icon txt sm">Stop</button></div>
+            </div>
+            <div id="syncMsg" class="sync-msg"></div>
+            <details id="syncOlderBox" class="sync-older" hidden>
+              <summary>Older days</summary>
+              <p id="syncOlderHint" class="hint"></p>
+              <label>From <input type="date" id="syncOlderDate" /></label>
+              <button id="syncOlder">Sync older days</button>
+            </details>
+            <p class="hint">Each PC keeps its own range in <code>data/sync.json</code>. Days are UTC; a stopped sync keeps every finished day.</p>
+          </div>
+          <button id="fit" class="icon" title="Fit the whole day on screen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg></button>
+          <button id="overlayToggle" class="icon" title="Hide indicator overlay (H)"></button>
+          <span class="sep"></span>
           <button id="export" class="icon" title="Screenshot this day (PNG)"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg></button>
           <button id="rangeToggle" class="icon" title="Screenshot a date range"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /></svg></button>
           <div id="rangePop" class="pop" hidden>
@@ -49,7 +75,15 @@
 
       <div class="stage">
         <div id="chart"></div>
-
+        <button id="legendToggle" class="legend-toggle" title="Collapse title and colour key"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg></button>
+      </div>
+      <div id="dock" class="dock">
+        <div class="dock-head">
+          <button class="dock-toggle" title="Show / hide orders"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6" /></svg>Orders <span class="dock-count">0</span></button>
+          <span class="dock-total"></span>
+          <button class="dock-clear icon txt sm" title="Remove every order on this day">Clear day</button>
+        </div>
+        <div class="dock-body"></div>
       </div>
     </main>
 
@@ -68,9 +102,20 @@
         </section>
 
         <section>
+          <h2>Trading</h2>
+          <div class="trade-grid">
+            <label>Capital (USD)<input type="number" id="tsCapital" min="0" step="10" /></label>
+            <label>Leverage (1:x)<input type="number" id="tsLeverage" min="1" step="10" /></label>
+            <label>Contract size<input type="number" id="tsSize" min="0.01" step="0.01" /></label>
+            <label title="USD gained or lost per 1 point of price, per contract">$ per point<input type="number" id="tsPoint" min="0" step="0.1" /></label>
+          </div>
+          <p class="hint">Long / Short at the top, or right-click the chart. Drag the target, stop, entry or edges; click a box to edit it. Del removes it. Nothing is ever sent to a broker.</p>
+        </section>
+
+        <section>
           <h2>Display</h2>
           <label class="switch"><input type="checkbox" id="context" /><i></i><span id="contextLabel">Overnight context</span></label>
-          <label class="switch"><input type="checkbox" id="legend" /><i></i><span>Colour key on chart</span></label>
+          <label class="switch"><input type="checkbox" id="legend" /><i></i><span>Title box expanded (subtitle + colour key)</span></label>
         </section>
 
         <section>
@@ -78,7 +123,7 @@
           <div id="groups"></div>
         </section>
 
-        <p class="hint">← / → change day · F fits the chart · edit <code>indicators/</code> and save to reload</p>
+        <p class="hint">← / → change day · right-click places an order preview · F fits the chart · edit <code>indicators/</code> and save to reload</p>
       </div>
     </aside>
 

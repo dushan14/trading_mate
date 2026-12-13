@@ -5,6 +5,8 @@ import type { Bar, IndicatorOutput, LineStyle } from "../indicators/types";
 import { fmtTime, wallClock, zoned } from "../indicators/time";
 import { buildContext, type DayFile, type IndexFile } from "../lib/context";
 import { Overlay, fmtPrice } from "./overlay";
+import { OrderTool, type TradingSettings } from "./orders";
+import { initSync } from "./sync";
 import { runPlugin } from "../lib/plugin";
 import { clearConfig, deleteRecord, errText, pickConfig, pickNew, reload, restorePlugins, saveRecord, canKeepHandles, type LoadedPlugin } from "./plugins";
 import "./style.css";
@@ -31,9 +33,9 @@ const hideKey = (runId: string, group: string) => (runId === BUILTIN ? group : `
 const isHidden = (runId: string, group: string) => prefs.hidden.includes(hideKey(runId, group));
 const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-type Prefs = { context: boolean; hidden: string[]; legend: boolean; panel: boolean; builtin: boolean };
+type Prefs = { context: boolean; hidden: string[]; legend: boolean; panel: boolean; builtin: boolean; overlay: boolean };
 function loadPrefs(): Prefs {
-  const defaults: Prefs = { context: true, hidden: [], legend: true, panel: true, builtin: true };
+  const defaults: Prefs = { context: true, hidden: [], legend: true, panel: true, builtin: true, overlay: true };
   try {
     return { ...defaults, ...JSON.parse(localStorage.getItem("brk-prefs") || "{}") };
   } catch {
@@ -78,6 +80,9 @@ const candles: ISeriesApi<"Candlestick"> = chart.addSeries(CandlestickSeries, {
 });
 const overlay = new Overlay();
 candles.attachPrimitive(overlay);
+/** Long / short position previews (right-click the chart). */
+const orders = new OrderTool(chart, chartEl, overlay, document.querySelector<HTMLElement>(".stage")!, $("dock"), (t) => `${fmtTime(t, cfg.displayTimeZone)} IST`);
+let ordersDate = "";
 let curveSeries: ISeriesApi<"Line">[] = [];
 
 /**
@@ -90,13 +95,16 @@ function fitView() {
   chart.timeScale().fitContent();
 }
 
+/** Space for the collapse chevron left of the chart title, on screen only. */
+const LEGEND_INDENT = 20;
+
 const lwStyle = (s: LineStyle) => (s === "dashed" ? LwLineStyle.Dashed : s === "dotted" ? LwLineStyle.Dotted : LwLineStyle.Solid);
 
 // ── Data ───────────────────────────────────────────────────────────────
 async function loadDay(date: string): Promise<DayFile> {
   let d = dayCache.get(date);
   if (!d) {
-    const res = await fetch(`data/days/${date}.json`);
+    const res = await fetch(`data/days/${date}.json`, { cache: "no-cache" });
     if (!res.ok) throw new Error(`No data for ${date}`);
     d = (await res.json()) as DayFile;
     dayCache.set(date, d);
@@ -190,7 +198,9 @@ async function render(date: string) {
   }
   const ctx = buildContext(day, index, cfg);
   const runs = runAll(ctx);
-  const visibleOf = <T extends { group: string }>(pick: (o: IndicatorOutput) => T[]) => runs.flatMap((r) => pick(r.out).filter((x) => !isHidden(r.id, x.group)));
+  // The eye button in the top bar hides every indicator drawing at once.
+  const visibleOf = <T extends { group: string }>(pick: (o: IndicatorOutput) => T[]) =>
+    prefs.overlay ? runs.flatMap((r) => pick(r.out).filter((x) => !isHidden(r.id, x.group))) : [];
   const contextUntil = zoned(date, cfg.view.contextUntilNY, cfg.timeZone);
   const { bars, lengths } = displayBars(ctx.bars, ctx.viewStart, ctx.viewEnd, contextUntil);
 
@@ -208,7 +218,6 @@ async function render(date: string) {
   }
 
   const w = wallClock(zoned(date, "12:00", cfg.timeZone), cfg.timeZone);
-  const box = runs.find((r) => r.id === BUILTIN)?.out.lines.find((l) => l.id === "box_h");
   overlay.set({
     lines: visibleOf((o) => o.lines),
     bands: visibleOf((o) => o.bands),
@@ -218,11 +227,16 @@ async function render(date: string) {
     title: `${index.symbol.split(" ")[0]}  ·  ${w.weekday} ${date}`,
     subtitle: `IST ${fmtTime(ctx.viewStart, cfg.displayTimeZone)} → ${fmtTime(ctx.viewEnd, cfg.displayTimeZone)}   (NY ${fmtTime(ctx.viewStart, cfg.timeZone)} → ${fmtTime(ctx.viewEnd, cfg.timeZone)})   ·   solid = high, dashed = low, dotted = middle`,
     divider: prefs.context && cfg.view.contextMinutes > 1 ? { t: contextUntil, left: `${cfg.view.contextMinutes}m`, right: "1m" } : undefined,
-    boxCaption: box ? { t: box.from, price: box.price, text: `${w.weekday} ${date.slice(2)}` } : undefined,
     legend: legendFor(runs),
-    showLegend: prefs.legend,
+    showLegend: prefs.overlay,
+    collapsed: !prefs.legend,
+    indent: LEGEND_INDENT,
   });
 
+  if (ordersDate !== date) {
+    ordersDate = date;
+    orders.load(date, ctx.bars);
+  }
   fitView();
   renderLines(runs);
   renderIndicators();
@@ -269,6 +283,10 @@ function renderLines(runs: Run[]) {
 }
 
 // ── Indicators panel ───────────────────────────────────────────────────
+const EYE = {
+  on: `<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>`,
+  off: `<svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>`,
+};
 const ICON = {
   reload: `<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" /></svg>`,
   config: `<svg viewBox="0 0 24 24"><path d="M9 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h2M15 4h2a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-2" /></svg>`,
@@ -366,6 +384,42 @@ $("loadInd").addEventListener("click", () =>
   })
 );
 
+// ── Trading settings (order previews) ──────────────────────────────────
+const tradeFields: [keyof TradingSettings, string][] = [
+  ["capital", "tsCapital"],
+  ["leverage", "tsLeverage"],
+  ["contractSize", "tsSize"],
+  ["pointValue", "tsPoint"],
+];
+for (const [key, id] of tradeFields) {
+  const inp = $<HTMLInputElement>(id);
+  inp.value = String(orders.settings[key]);
+  inp.addEventListener("change", () => {
+    const v = parseFloat(inp.value);
+    if (Number.isFinite(v) && v > 0) orders.saveSettings({ [key]: v });
+    else inp.value = String(orders.settings[key]);
+  });
+}
+// Top bar: fit the whole day on screen, and show / hide the indicator overlay.
+$("fit").addEventListener("click", fitView);
+function syncOverlayButton() {
+  const b = $("overlayToggle");
+  b.classList.toggle("off", !prefs.overlay);
+  b.title = prefs.overlay ? "Hide indicator overlay (H)" : "Show indicator overlay (H)";
+  b.innerHTML = prefs.overlay ? EYE.on : EYE.off;
+}
+function toggleOverlay() {
+  prefs.overlay = !prefs.overlay;
+  savePrefs();
+  syncOverlayButton();
+  render(current);
+}
+$("overlayToggle").addEventListener("click", toggleOverlay);
+syncOverlayButton();
+
+$("placeLong").addEventListener("click", () => orders.placeCenter("long"));
+$("placeShort").addEventListener("click", () => orders.placeCenter("short"));
+
 // ── Navigation ─────────────────────────────────────────────────────────
 function step(n: number) {
   const i = dates.indexOf(current);
@@ -385,11 +439,19 @@ $<HTMLInputElement>("context").addEventListener("change", (e) => {
   savePrefs();
   render(current);
 });
-$<HTMLInputElement>("legend").addEventListener("change", (e) => {
-  prefs.legend = (e.target as HTMLInputElement).checked;
+/** Expands or collapses the title / colour-key box (chevron on it, or the Display switch). */
+function setLegend(open: boolean) {
+  prefs.legend = open;
   savePrefs();
-  render(current);
-});
+  $<HTMLInputElement>("legend").checked = open;
+  const b = $("legendToggle");
+  b.classList.toggle("collapsed", !open);
+  b.title = open ? "Collapse title and colour key" : "Expand title and colour key";
+  if (overlay.data) overlay.set({ ...overlay.data, collapsed: !open });
+}
+$<HTMLInputElement>("legend").addEventListener("change", (e) => setLegend((e.target as HTMLInputElement).checked));
+$("legendToggle").addEventListener("click", () => setLegend(!prefs.legend));
+setLegend(prefs.legend);
 // Right settings panel: collapsible, remembered between visits.
 function setPanel(open: boolean) {
   prefs.panel = open;
@@ -423,10 +485,12 @@ document.addEventListener("click", () => setRangePop(false));
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") setRangePop(false);
-  if ((e.target as HTMLElement).tagName === "INPUT" && (e.target as HTMLInputElement).type === "date") return;
+  const el = e.target as HTMLElement;
+  if ((el.tagName === "INPUT" && (el as HTMLInputElement).type !== "checkbox") || el.tagName === "TEXTAREA") return;
   if (e.key === "ArrowLeft") step(-1);
   else if (e.key === "ArrowRight") step(1);
   else if (e.key === "f") fitView();
+  else if (e.key === "h") toggleOverlay();
 });
 window.addEventListener("hashchange", () => {
   const d = location.hash.slice(1);
@@ -440,6 +504,8 @@ async function frame() {
 
 async function snapshot(): Promise<Blob> {
   const { width, height } = cfg.export;
+  // No on-screen chevron in the PNG, so no gap left for it.
+  if (overlay.data) overlay.set({ ...overlay.data, indent: 0 });
   chartEl.classList.add("exporting");
   chartEl.style.width = `${width}px`;
   chartEl.style.height = `${height}px`;
@@ -448,6 +514,7 @@ async function snapshot(): Promise<Blob> {
   await frame();
   const shot = chart.takeScreenshot(true, false);
   chartEl.classList.remove("exporting");
+  if (overlay.data) overlay.set({ ...overlay.data, indent: LEGEND_INDENT });
   chartEl.style.width = chartEl.style.height = "";
   chart.applyOptions({ autoSize: true });
   await frame();
@@ -519,10 +586,20 @@ $("exportRange").addEventListener("click", async () => {
     plugins = [...restored, ...plugins.filter((p) => !restored.some((r) => r.rec.id === p.rec.id))];
     await refresh();
   });
-  const res = await fetch("data/index.json");
+  $<HTMLInputElement>("context").checked = prefs.context;
+  $<HTMLInputElement>("legend").checked = prefs.legend;
+  $("contextLabel").textContent = `Overnight (Asia + London) in ${cfg.view.contextMinutes}m candles`;
+  if (!(await loadIndex())) return;
+  const want = location.hash.slice(1);
+  render(dates.includes(want) ? want : dates[dates.length - 1]);
+})();
+
+/** Reads data/index.json into `index` and `dates`. False if there is no data yet. */
+async function loadIndex(): Promise<boolean> {
+  const res = await fetch("data/index.json", { cache: "no-store" });
   if (!res.ok) {
-    $("status").textContent = "No data yet: run the download and `pnpm days` (see README).";
-    return;
+    $("status").textContent = "No data yet: use Sync (the ⟳ button) to download it.";
+    return false;
   }
   index = (await res.json()) as IndexFile;
   // Weekend dates never become trading days; keep only Mon–Fri.
@@ -533,12 +610,18 @@ $("exportRange").addEventListener("click", async () => {
   const dateInput = $<HTMLInputElement>("date");
   dateInput.min = $<HTMLInputElement>("from").min = $<HTMLInputElement>("to").min = dates[0];
   dateInput.max = $<HTMLInputElement>("from").max = $<HTMLInputElement>("to").max = dates[dates.length - 1];
-  $<HTMLInputElement>("context").checked = prefs.context;
-  $<HTMLInputElement>("legend").checked = prefs.legend;
-  $("contextLabel").textContent = `Overnight (Asia + London) in ${cfg.view.contextMinutes}m candles`;
-  const want = location.hash.slice(1);
-  render(dates.includes(want) ? want : dates[dates.length - 1]);
-})();
+  return true;
+}
+
+// After a sync: new day list, fresh day files. Stay on the current day, or
+// follow the newest day if that's where we were.
+initSync(async () => {
+  const wasLast = !current || current === dates[dates.length - 1];
+  if (!(await loadIndex())) return;
+  dayCache.clear();
+  ordersDate = "";
+  render(wasLast || !dates.includes(current) ? dates[dates.length - 1] : current);
+});
 
 // Expose for scripted checks.
 (window as any).brk = { render, snapshot, get current() { return current; }, get plugins() { return plugins; } };

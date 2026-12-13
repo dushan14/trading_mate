@@ -1,6 +1,7 @@
 node_modules/
 dist/
 data/raw/
+data/sync.json
 data/.dukascopy-cache/
 public/data/
 output/
