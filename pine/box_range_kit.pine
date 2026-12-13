@@ -1,0 +1,1960 @@
+//@version=6
+indicator("Box Range Kit", overlay=true, behind_chart=true, max_lines_count=500, max_boxes_count=500, max_labels_count=500, max_polylines_count=100)
+
+// READER'S GUIDE
+// 1. Settings: session times, box appearance, levels, VWAP, and EMAs.
+// 2. Helpers and data: drawing styles, volume-profile approximation, session times.
+// 3. Box lifecycle: create a box, then update its values on confirmed candles.
+// 4. Continuous lines: anchored dynamic VWAP and standard chart-history EMAs.
+// 5. Prior daily / weekly levels and session ranges.
+// Box times use New York time; daily and weekly levels use the symbol's candles.
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// TIME SETTINGS — EST / NEW YORK
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string TZ = "America/New_York"
+string GT = "━━ 01 · BOX TIME (NEW YORK) ━━"
+
+latestOnly = input.bool(false, "Show Only Latest Day Drawings", group=GT, display=display.none)
+
+startHour = input.int(9, "Start Hour", minval=0, maxval=23, group=GT, inline="s", display=display.status_line)
+startMin = input.int(30, "Start Minute", minval=0, maxval=59, group=GT, inline="s", display=display.status_line)
+
+
+endHour = input.int(9, "End Hour", minval=0, maxval=23, group=GT, inline="e", display=display.status_line)
+endMin = input.int(45, "End Minute", minval=0, maxval=59, group=GT, inline="e", display=display.status_line)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// HIGH / LOW LINES
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// STRATEGY SELECTION
+// Tick any combination. Only ticked strategies draw signals.
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GSTRAT = "━━ STRATEGIES (TICK ANY) ━━"
+strategyPOISweep = input.bool(true, "POI Sweep · Triangles at Key Lines", group=GSTRAT, display=display.none,
+     tooltip="Sweep and reversal at any enabled key line (box levels, VWAP, POC, sessions, PDH/PDL, PWH/PWL, untaken POIs). Settings: Strategy · POI Sweep groups.")
+strategyBoxReclaim = input.bool(false, "Box Sweep & Reclaim · Reversal", group=GSTRAT, display=display.none,
+     tooltip="Price sweeps beyond a box edge, often into an overnight level, then closes back inside the box. Settings: Strategy · Box Sweep & Retest group.")
+strategyBoxRetest = input.bool(false, "Box Break & Retest · Continuation", group=GSTRAT, display=display.none,
+     tooltip="Price closes outside the box, retests the edge and holds. Target is the next overnight level. Settings: Strategy · Box Sweep & Retest group.")
+strategyReversal = input.bool(false, "Line Reversal · Signals Only", group=GSTRAT, display=display.none,
+     tooltip="Stretched run into a key line, sweep, then a big opposite candle closing back across the line and the 9 EMA. Long/short signals only, no stop or target. Settings: Strategy · Line Reversal group.")
+
+string GH = "━━ 02 · BOX HIGH & LOW ━━"
+
+showHigh = input.bool(true, "High", group=GH, inline="h", display=display.none)
+highColor = input.color(color.rgb(170, 100, 230), "Color", group=GH, inline="h", display=display.none)
+showLow = input.bool(true, "Low", group=GH, inline="l", display=display.none)
+lowColor = input.color(color.rgb(170, 100, 230), "Color", group=GH, inline="l", display=display.none)
+
+hlWidth = input.int(3, "Thickness", minval=1, maxval=5, group=GH, display=display.none)
+hlStyle = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=GH, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// DAY SEPARATION LINE
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GD = "━━ 03 · DAY SEPARATOR ━━"
+
+showDay = input.bool(true, "Show Day Separator", group=GD, display=display.none)
+dayColor = input.color(color.new(color.yellow, 70), "Color", group=GD, display=display.none)
+dayWidth = input.int(1, "Thickness", minval=1, maxval=5, group=GD, display=display.none)
+dayStyle = input.string("Dotted", "Style", options=["Solid","Dashed","Dotted"], group=GD, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// BOX APPEARANCE
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GB = "━━ 04 · BOX APPEARANCE ━━"
+
+showWeekday = input.bool(true, "Show Weekday and Date Above Box", group=GB, display=display.none)
+showVisibleDates = input.bool(true, "Show Visible Date Range (Top Right)", group=GB, display=display.none)
+showBG = input.bool(true, "Show Background", group=GB, display=display.none)
+bgColor = input.color(color.new(color.purple, 85), "Background", group=GB, display=display.none)
+
+showStart = input.bool(true, "Start Border", group=GB, display=display.none)
+showEnd = input.bool(true, "End Border", group=GB, display=display.none)
+borderColor = input.color(color.new(color.gray, 60), "Border Color", group=GB, display=display.none)
+borderWidth = input.int(1, "Border Thickness", minval=1, maxval=5, group=GB, display=display.none)
+borderStyle = input.string("Solid", "Border Style", options=["Solid","Dashed","Dotted"], group=GB, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// PERCENTAGE LEVEL 1 — 38.3%
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GF = "━━ 05 · BOX LEVEL STRIPS ━━"
+showPercentageBands = input.bool(true, "Show Box Level Strips", group=GF, display=display.none)
+showPercentageEdges = input.bool(false, "Show Level Center Lines", group=GF, display=display.none)
+percentageBandTransparency = input.int(80, "Strip Transparency", minval=0, maxval=100, group=GF, display=display.none)
+boxStripPercent = input.float(2.2, "Strip Height (% of Box Range)", minval=0.0, maxval=100.0, step=0.1, group=GF, display=display.none)
+
+string G1 = "━━ 06 · LEVEL 1 — 38.3% ━━"
+
+showP1 = input.bool(true, "Show", group=G1, display=display.none)
+pct1 = input.float(38.3, "Percentage", minval=0, maxval=100, step=0.1, group=G1, display=display.none)
+col1 = input.color(color.rgb(200, 160, 235), "Color", group=G1, display=display.none)
+wid1 = input.int(2, "Thickness", minval=1, maxval=5, group=G1, display=display.none)
+sty1 = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=G1, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// PERCENTAGE LEVEL 2 — 50%
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string G2 = "━━ 07 · LEVEL 2 — 50% ━━"
+
+showP2 = input.bool(true, "Show", group=G2, display=display.none)
+pct2 = input.float(50.0, "Percentage", minval=0, maxval=100, step=0.1, group=G2, display=display.none)
+col2 = input.color(color.rgb(100, 35, 160), "Color", group=G2, display=display.none)
+wid2 = input.int(3, "Thickness", minval=1, maxval=5, group=G2, display=display.none)
+sty2 = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=G2, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// PERCENTAGE LEVEL 3 — 61.8%
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string G3 = "━━ 08 · LEVEL 3 — 61.8% ━━"
+
+showP3 = input.bool(true, "Show", group=G3, display=display.none)
+pct3 = input.float(61.8, "Percentage", minval=0, maxval=100, step=0.1, group=G3, display=display.none)
+col3 = input.color(color.rgb(200, 160, 235), "Color", group=G3, display=display.none)
+wid3 = input.int(2, "Thickness", minval=1, maxval=5, group=G3, display=display.none)
+sty3 = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=G3, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// ADDITIONAL PERCENTAGE LEVELS — 23.6% AND 78.6%
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string G4 = "━━ 09 · LEVEL 4 — 23.6% ━━"
+showP4 = input.bool(true, "Show", group=G4, display=display.none)
+pct4 = input.float(23.6, "Percentage", minval=0, maxval=100, step=0.1, group=G4, display=display.none)
+col4 = input.color(color.rgb(200, 160, 235), "Color", group=G4, display=display.none)
+wid4 = input.int(2, "Thickness", minval=1, maxval=5, group=G4, display=display.none)
+sty4 = input.string("Solid", "Style", options=["Solid", "Dashed", "Dotted"], group=G4, display=display.none)
+
+string G5 = "━━ 10 · LEVEL 5 — 78.6% ━━"
+showP5 = input.bool(true, "Show", group=G5, display=display.none)
+pct5 = input.float(78.6, "Percentage", minval=0, maxval=100, step=0.1, group=G5, display=display.none)
+col5 = input.color(color.rgb(200, 160, 235), "Color", group=G5, display=display.none)
+wid5 = input.int(2, "Thickness", minval=1, maxval=5, group=G5, display=display.none)
+sty5 = input.string("Solid", "Style", options=["Solid", "Dashed", "Dotted"], group=G5, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// BOX VWAP — ORANGE SOLID
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GV = "━━ 11 · VWAP ━━"
+
+showVWAP = input.bool(true, "Show Horizontal Box VWAP", group=GV, display=display.none)
+showDynamicVWAP = input.bool(true, "Show Dynamic VWAP", group=GV, display=display.none)
+vwapSource = input.source(hlc3, "Source", group=GV, display=display.none)
+vwapColor = input.color(color.orange, "Color", group=GV, display=display.none)
+vwapWidth = input.int(3, "Thickness", minval=1, maxval=5, group=GV, display=display.none)
+vwapStyle = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=GV, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// EMA LINES DISPLAYED FROM BOX START
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GE = "━━ 12 · EMA LINES ━━"
+showEMA9 = input.bool(true, "Show 9 EMA", group=GE, display=display.none)
+ema9Color = input.color(color.red, "9 EMA Color", group=GE, inline="ema9", display=display.none)
+ema9Width = input.int(2, "Thickness", minval=1, maxval=5, group=GE, inline="ema9", display=display.none)
+showEMA21 = input.bool(true, "Show 21 EMA", group=GE, display=display.none)
+ema21Color = input.color(color.green, "21 EMA Color", group=GE, inline="ema21", display=display.none)
+ema21Width = input.int(2, "Thickness", minval=1, maxval=5, group=GE, inline="ema21", display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// VOLUME PROFILE POC — BLUE SOLID
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GP = "━━ 13 · VOLUME PROFILE POC ━━"
+
+showPOC = input.bool(true, "Show POC", group=GP, display=display.none)
+pocColor = input.color(color.blue, "Color", group=GP, display=display.none)
+pocWidth = input.int(3, "Thickness", minval=1, maxval=5, group=GP, display=display.none)
+pocStyle = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=GP, display=display.none)
+
+rowLayout = input.string("Number of Rows", "Rows Layout", options=["Number of Rows","Ticks Per Row"], group=GP, display=display.none)
+rowSize = input.int(24, "Row Size", minval=1, maxval=200, group=GP, display=display.none)
+pocTimeframe = input.timeframe("1", "POC Source Timeframe", group=GP, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// PREVIOUS DAY / WEEK LEVEL SETTINGS
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GK = "━━ 14 · PREVIOUS DAY & WEEK ━━"
+showDailyLevels = input.bool(true, "Show Previous Daily Levels", group=GK, display=display.none)
+showOlderDaily = input.bool(true, "Show PDH / PDL -1 to -3", group=GK, display=display.none)
+showHistoricalKeyLevels = input.bool(true, "Show Levels on Past Days", group=GK, display=display.none)
+showWeeklyLevels = input.bool(true, "Show Previous Weekly Levels", group=GK, display=display.none)
+dailyColor = input.color(color.black, "Previous Day Color", group=GK, display=display.none)
+dailyWidth = input.int(2, "Previous Day Thickness", minval=1, maxval=5, group=GK, display=display.none)
+weeklyColor = input.color(color.blue, "Previous Week Color", group=GK, display=display.none)
+weeklyWidth = input.int(2, "Previous Week Thickness", minval=1, maxval=5, group=GK, display=display.none)
+keyWidth = input.int(1, "Older Daily Level Thickness", minval=1, maxval=5, group=GK, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// CANDLE PREVIEWS
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GC = "━━ 15 · CANDLE PREVIEWS ━━"
+previewHours = input.int(8, "Lookback (Hours)", minval=1, maxval=12, group=GC, display=display.none)
+show5mCandles = input.bool(true, "Show 5-Minute Candles", group=GC, display=display.none)
+show15mCandles = input.bool(true, "Show 15-Minute Candles", group=GC, display=display.none)
+showHourlyCandles = input.bool(true, "Show Hourly Candles", group=GC, display=display.none)
+hourlyGap = input.int(10, "Gap After Latest Candle (Bars)", minval=1, maxval=20, group=GC, display=display.none)
+candleGroupGap = input.int(6, "Gap Between Groups (Bars)", minval=1, maxval=20, group=GC, display=display.none)
+preview5Up = input.color(color.rgb(197, 205, 169), "5m Up", group=GC, inline="preview5", display=display.none)
+preview5Down = input.color(color.rgb(109, 123, 78), "Down", group=GC, inline="preview5", display=display.none)
+preview15Up = input.color(color.rgb(222, 200, 151), "15m Up", group=GC, inline="preview15", display=display.none)
+preview15Down = input.color(color.rgb(151, 112, 54), "Down", group=GC, inline="preview15", display=display.none)
+preview60Up = input.color(color.rgb(211, 194, 211), "1h Up", group=GC, inline="preview60", display=display.none)
+preview60Down = input.color(color.rgb(125, 97, 128), "Down", group=GC, inline="preview60", display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// SESSION RANGE LEVELS AND BACKGROUNDS
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GEX = "━━ 16 · SESSION LINE SETTINGS ━━"
+string GEXA = "━━ 17 · ASIAN SESSION ━━"
+string GEXL = "━━ 18 · LONDON SESSION ━━"
+string GEXN = "━━ 19 · NEW YORK SESSION ━━"
+exchangeLineWidth = input.int(3, "Line Thickness", minval=1, maxval=5, group=GEX, display=display.none)
+showSessionHistory = input.bool(true, "Show Previous Session Lines", group=GEX, display=display.none)
+showTokyoSession = input.bool(true, "Show Asian High / Low", group=GEXA, display=display.none)
+showLondonSession = input.bool(true, "Show London High / Low", group=GEXL, display=display.none)
+showNewYorkSession = input.bool(false, "Show New York High / Low", group=GEXN, display=display.none)
+tokyoSessionColor = input.color(color.rgb(255, 182, 193), "Asian Line Color", group=GEXA, display=display.none)
+londonSessionColor = input.color(color.rgb(128, 203, 196), "London Line Color", group=GEXL, display=display.none)
+newYorkSessionColor = input.color(color.rgb(135, 206, 250), "New York Line Color", group=GEXN, display=display.none)
+showAsianBackground = input.bool(true, "Show Asian Range Background", group=GEXA, display=display.none)
+showLondonBackground = input.bool(true, "Show London Range Background", group=GEXL, display=display.none)
+showNewYorkBackground = input.bool(false, "Show New York Range Background", group=GEXN, display=display.none)
+asianBackground = input.color(color.new(color.rgb(255, 182, 193), 90), "Asian Background", group=GEXA, display=display.none)
+londonBackground = input.color(color.new(color.teal, 90), "London Background", group=GEXL, display=display.none)
+newYorkBackground = input.color(color.new(color.rgb(135, 206, 250), 90), "New York Background", group=GEXN, display=display.none)
+// Session hours in New York time. An end earlier than the start runs overnight.
+asiaHours = input.session("2000-0200", "Asian Hours (NY Time)", group=GEXA, display=display.none)
+londonHours = input.session("0300-0700", "London Hours (NY Time)", group=GEXL, display=display.none)
+newYorkHours = input.session("0800-1200", "New York Hours (NY Time)", group=GEXN, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// UNTAKEN PRIOR LEVELS (POI)
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GPOI = "━━ 20 · UNTAKEN PRIOR LEVELS (POI) ━━"
+showPOILevels = input.bool(true, "Show Untaken Prior Levels", group=GPOI, display=display.none,
+     tooltip="Older session highs/lows and prior daily highs/lows that price has not traded through yet. Each stays on the chart until price takes it.")
+poiAsia = input.bool(true, "Asian", group=GPOI, inline="poik", display=display.none)
+poiLondon = input.bool(true, "London", group=GPOI, inline="poik", display=display.none)
+poiNewYork = input.bool(true, "New York", group=GPOI, inline="poik", display=display.none)
+poiDaily = input.bool(true, "Daily", group=GPOI, inline="poik", display=display.none)
+poiLookbackDays = input.int(5, "Lookback (Days)", minval=1, maxval=30, group=GPOI, display=display.none)
+showTakenPOI = input.bool(false, "Also Show Taken Levels (Up to the Take)", group=GPOI, display=display.none)
+poiMaxDrawn = input.int(20, "Max Levels Drawn", minval=2, maxval=60, group=GPOI, display=display.none)
+poiWidth = input.int(1, "Thickness", minval=1, maxval=5, group=GPOI, display=display.none)
+poiStyle = input.string("Dotted", "Style", options=["Solid","Dashed","Dotted"], group=GPOI, display=display.none)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// TRADING SIGNAL
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GTR = "━━ STRATEGY · POI SWEEP ━━"
+string GSW = "━━ STRATEGY · POI SWEEP · SWEEP DEFINITION ━━"
+string GSL = "━━ STRATEGY · POI SWEEP · KEY LINES ━━"
+bool enableTradingSignals = strategyPOISweep
+showSignalBoxes = input.bool(true, "Show Signal Boxes", group=GTR, display=display.none)
+signalLabelMargin = input.float(20.0, "Label Margin (% of Box Height)", minval=0, step=1, group=GTR, display=display.none)
+riskMultiplier = input.float(1.5, "Risk / Sweep-to-Entry Gap", minval=0.1, step=0.1, group=GTR, display=display.none)
+rewardRiskRatio = input.float(2.0, "Reward / Risk Ratio", minval=0.1, step=0.1, group=GTR, display=display.none)
+sweepPercent = input.float(15.0, "Reversal Distance (% of Box Height)", minval=0.1, step=0.1, group=GSW, display=display.none,
+     tooltip="Sets a fixed reversal price above the first contact candle’s low for a long, or below its high for a short. A later candle must close through that price.")
+sweepMinutes = input.int(6, "Maximum Sweep Duration (Minutes)", minval=1, group=GSW, display=display.none,
+     tooltip="Measured from the first key-line contact candle’s open to the later confirmation close.")
+
+signal_boxLow = input.bool(true, "Box Low", group=GSL, display=display.none)
+signal_boxHigh = input.bool(true, "Box High", group=GSL, display=display.none)
+signal_boxVWAP = input.bool(true, "Box VWAP", group=GSL, display=display.none)
+signal_boxPOC = input.bool(false, "Box POC", group=GSL, display=display.none)
+signal_pct1 = input.bool(true, "Percentage Level 1", group=GSL, display=display.none)
+signal_mirror1 = input.bool(true, "Mirrored Percentage Level 1", group=GSL, display=display.none)
+signal_pct2 = input.bool(true, "Percentage Level 2", group=GSL, display=display.none)
+signal_mirror2 = input.bool(false, "Mirrored Percentage Level 2", group=GSL, display=display.none)
+signal_pct3 = input.bool(true, "Percentage Level 3", group=GSL, display=display.none)
+signal_mirror3 = input.bool(true, "Mirrored Percentage Level 3", group=GSL, display=display.none)
+signal_pct4 = input.bool(true, "Percentage Level 4", group=GSL, display=display.none)
+signal_mirror4 = input.bool(true, "Mirrored Percentage Level 4", group=GSL, display=display.none)
+signal_pct5 = input.bool(true, "Percentage Level 5", group=GSL, display=display.none)
+signal_mirror5 = input.bool(true, "Mirrored Percentage Level 5", group=GSL, display=display.none)
+signal_tokyoLow = input.bool(true, "Asian Low", group=GSL, display=display.none)
+signal_tokyoHigh = input.bool(true, "Asian High", group=GSL, display=display.none)
+signal_londonLow = input.bool(true, "London Low", group=GSL, display=display.none)
+signal_londonHigh = input.bool(true, "London High", group=GSL, display=display.none)
+signal_newYorkLow = input.bool(false, "New York Low", group=GSL, display=display.none)
+signal_newYorkHigh = input.bool(false, "New York High", group=GSL, display=display.none)
+signal_dl1 = input.bool(true, "PDL", group=GSL, display=display.none)
+signal_dh1 = input.bool(true, "PDH", group=GSL, display=display.none)
+signal_dl2 = input.bool(false, "PDL-1", group=GSL, display=display.none)
+signal_dh2 = input.bool(false, "PDH-1", group=GSL, display=display.none)
+signal_dl3 = input.bool(false, "PDL-2", group=GSL, display=display.none)
+signal_dh3 = input.bool(false, "PDH-2", group=GSL, display=display.none)
+signal_dl4 = input.bool(false, "PDL-3", group=GSL, display=display.none)
+signal_dh4 = input.bool(false, "PDH-3", group=GSL, display=display.none)
+signal_weeklyLow = input.bool(false, "PWL", group=GSL, display=display.none)
+signal_weeklyHigh = input.bool(false, "PWH", group=GSL, display=display.none)
+signal_poiBelow = input.bool(false, "Nearest Untaken POI Below", group=GSL, display=display.none)
+signal_poiAbove = input.bool(false, "Nearest Untaken POI Above", group=GSL, display=display.none)
+
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// HELPER FUNCTIONS: STYLES, LINES, AND VOLUME PROFILE
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+getStyle(string s) =>
+    switch s
+        "Dashed" => line.style_dashed
+        "Dotted" => line.style_dotted
+        => line.style_solid
+
+makeLine(int x1, float y, int x2, color c, int w, string s) =>
+    line.new(
+         x1, y, x2, y,
+         xloc=xloc.bar_time,
+         color=c,
+         width=w,
+         style=getStyle(s))
+
+// Approximate volume profile using lower
+// timeframe candle high/low/volume data.
+calculatePOC(array<float> hh, array<float> ll, array<float> vv, float lo, float hi, string layout, int requestedRows) =>
+    float answer = na
+    int n = array.size(hh)
+    float tick = syminfo.mintick
+    float priceSpan = hi - lo
+
+    if n > 0 and priceSpan >= 0
+        float totalTicks = math.max(1.0, math.round(priceSpan / tick))
+        int ticksPerRow = requestedRows
+
+        if layout == "Number of Rows"
+            int downTicks = math.max(1, int(math.floor(totalTicks / requestedRows)))
+            int upTicks = math.max(1, int(math.ceil(totalTicks / requestedRows)))
+
+            int downRows = int(math.ceil(totalTicks / downTicks))
+            int upRows = int(math.ceil(totalTicks / upTicks))
+
+            ticksPerRow := math.abs(downRows - requestedRows) <= math.abs(upRows - requestedRows) ? downTicks : upTicks
+
+        float rowHeight = tick * ticksPerRow
+        float profileBottom = math.floor(lo / tick) * tick
+        int rows = math.min(500, math.max(1, int(math.floor((hi - profileBottom) / rowHeight)) + 1))
+
+        array<float> histogram = array.new_float(rows, 0.0)
+
+        for i = 0 to n - 1
+            float h = array.get(hh, i)
+            float l = array.get(ll, i)
+            float v = array.get(vv, i)
+            float candleSpan = h - l
+
+            if v > 0
+                if candleSpan > 0
+                    int firstRow = math.max(0, int(math.floor((l - profileBottom) / rowHeight)))
+                    int lastRow = math.min(rows - 1, int(math.floor((h - profileBottom) / rowHeight)))
+
+                    if firstRow <= lastRow
+                        for r = firstRow to lastRow
+                            float bottom = profileBottom + r * rowHeight
+                            float top = bottom + rowHeight
+
+                            float overlap = math.max(0.0, math.min(h, top) - math.max(l, bottom))
+
+                            if overlap > 0
+                                float allocated = v * overlap / candleSpan
+                                array.set(histogram, r, array.get(histogram, r) + allocated)
+                else
+                    int r = math.max(0, math.min(rows - 1, int(math.floor((l - profileBottom) / rowHeight))))
+                    array.set(histogram, r, array.get(histogram, r) + v)
+
+        float maxVolume = array.max(histogram)
+
+        if maxVolume > 0
+            int pocRow = array.indexof(histogram, maxVolume)
+            answer := profileBottom + (pocRow + 0.5) * rowHeight
+
+    answer
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// LOWER TIMEFRAME DATA FOR POC
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[ltTime, ltHigh, ltLow, ltVolume] = request.security_lower_tf(
+     syminfo.tickerid,
+     pocTimeframe,
+     [time, high, low, volume],
+     ignore_invalid_timeframe=true)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// SESSION TIMES AND BOX BOUNDARIES
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+int yr = year(time, TZ)
+int mo = month(time, TZ)
+int dy = dayofmonth(time, TZ)
+
+int midnight = timestamp(TZ, yr, mo, dy, 0, 0)
+int sessionStart = timestamp(TZ, yr, mo, dy, startHour, startMin)
+int sessionEnd = timestamp(TZ, yr, mo, dy, endHour, endMin)
+
+bool overnight = endHour * 60 + endMin <= startHour * 60 + startMin
+
+if overnight
+    if time < sessionEnd
+        int prev = midnight - 1
+        sessionStart := timestamp(
+             TZ,
+             year(prev, TZ),
+             month(prev, TZ),
+             dayofmonth(prev, TZ),
+             startHour,
+             startMin)
+    else
+        sessionEnd := timestamp(TZ, yr, mo, dy + 1, endHour, endMin)
+
+// Horizontal lines end at next midnight
+int lastDay = sessionEnd - 1
+
+int lineEnd = timestamp(
+     TZ,
+     year(lastDay, TZ),
+     month(lastDay, TZ),
+     dayofmonth(lastDay, TZ) + 1,
+     0, 0)
+
+bool active = time >= sessionStart and time < sessionEnd
+
+bool newBox = active and (
+     bar_index == 0 or
+     not active[1] or
+     sessionStart != sessionStart[1])
+
+bool newDay = bar_index == 0 or midnight != midnight[1]
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// SESSION STATE AND DRAWING REFERENCES
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Box-only values freeze after the configured box period.
+// Session-range boxes are kept separately from the opening box.
+var array<box> exchangeBackgroundBoxes = array.new_box()
+var label weekdayLabel = na
+var float boxHigh = na
+var float boxLow = na
+var float sumPV = 0.0
+var float sumVol = 0.0
+
+// Dynamic VWAP continues until the horizontal box levels end.
+var float dynamicSumPV = 0.0
+var float dynamicSumVol = 0.0
+var int dynamicEnd = na
+var int dynamicStart = na
+var array<chart.point> dynamicPoints = array.new<chart.point>()
+var polyline dynamicVWAPLine = na
+
+// EMA values use chart history; these arrays store only the visible session.
+var array<chart.point> ema9Points = array.new<chart.point>()
+var array<chart.point> ema21Points = array.new<chart.point>()
+var polyline ema9Line = na
+var polyline ema21Line = na
+
+// Lower-timeframe candles used to approximate the box volume profile.
+var array<float> vpHighs = array.new_float()
+var array<float> vpLows = array.new_float()
+var array<float> vpVols = array.new_float()
+
+// References to the latest box drawings, updated while the box is active.
+var line hLine = na
+var line lLine = na
+var line sLine = na
+var line eLine = na
+
+var line p1Line = na
+var line p2Line = na
+var line p3Line = na
+var line p4Line = na
+var line p5Line = na
+var line p1Mirror = na
+var line p2Mirror = na
+var line p3Mirror = na
+var line p4Mirror = na
+var line p5Mirror = na
+
+var line vwLine = na
+var line pocLine = na
+
+var box bg = na
+
+// Center lines and their invisible upper/lower edges for the current box.
+var array<line> stripCenters = array.new_line()
+var array<line> stripTops = array.new_line()
+var array<line> stripBottoms = array.new_line()
+
+addBoxStrip(line center, color stripColor, int startTime, int endTime) =>
+    if showPercentageBands and not na(center)
+        line top = makeLine(startTime, na, endTime, color.new(stripColor, 100), 1, "Solid")
+        line bottom = makeLine(startTime, na, endTime, color.new(stripColor, 100), 1, "Solid")
+        linefill.new(top, bottom, color.new(stripColor, percentageBandTransparency))
+        array.push(stripCenters, center)
+        array.push(stripTops, top)
+        array.push(stripBottoms, bottom)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// DAY SEPARATION LINE
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+if newDay and showDay
+    line.new(
+         midnight, 0,
+         midnight, 1,
+         xloc=xloc.bar_time,
+         extend=extend.both,
+         color=dayColor,
+         width=dayWidth,
+         style=getStyle(dayStyle))
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// CREATE NEW BOX
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+if newBox
+    // Delete the preceding session only when a replacement session starts.
+    // Keep the latest available session visible until a new box starts.
+    if latestOnly
+        while array.size(line.all) > 0
+            line.delete(array.get(line.all, 0))
+        // Keep session backgrounds while removing prior opening boxes.
+        if array.size(box.all) > 0
+            for i = array.size(box.all) - 1 to 0
+                box candidate = array.get(box.all, i)
+                if not array.includes(exchangeBackgroundBoxes, candidate) and box.get_left(candidate) < midnight
+                    box.delete(candidate)
+        while array.size(label.all) > 0
+            label.delete(array.get(label.all, 0))
+        while array.size(polyline.all) > 0
+            polyline.delete(array.get(polyline.all, 0))
+        if showDay
+            line.new(midnight, 0, midnight, 1, xloc=xloc.bar_time, extend=extend.both, color=dayColor, width=dayWidth, style=getStyle(dayStyle))
+    boxHigh := high
+    boxLow := low
+    weekdayLabel := na
+    if showWeekday
+        int weekday = dayofweek(sessionStart, TZ)
+        string weekdayName = switch weekday
+            dayofweek.monday => "Mon"
+            dayofweek.tuesday => "Tue"
+            dayofweek.wednesday => "Wed"
+            dayofweek.thursday => "Thu"
+            dayofweek.friday => "Fri"
+            dayofweek.saturday => "Sat"
+            => "Sun"
+        weekdayLabel := label.new(sessionStart, boxHigh, weekdayName + " " + str.format_time(sessionStart, "yy-MM-dd", TZ), xloc=xloc.bar_time, style=label.style_label_lower_left, color=color.new(color.gray, 100), textcolor=color.gray, size=size.small)
+
+    sumPV := 0.0
+    sumVol := 0.0
+    dynamicSumPV := 0.0
+    dynamicSumVol := 0.0
+    dynamicStart := sessionStart
+    dynamicEnd := lineEnd
+    array.clear(dynamicPoints)
+    dynamicVWAPLine := na
+    array.clear(ema9Points)
+    array.clear(ema21Points)
+    ema9Line := na
+    ema21Line := na
+
+    array.clear(vpHighs)
+    array.clear(vpLows)
+    array.clear(vpVols)
+
+    hLine := na
+    lLine := na
+    sLine := na
+    eLine := na
+
+    p1Line := na
+    p2Line := na
+    p3Line := na
+    p4Line := na
+    p5Line := na
+    p1Mirror := na
+    p2Mirror := na
+    p3Mirror := na
+    p4Mirror := na
+    p5Mirror := na
+    array.clear(stripCenters)
+    array.clear(stripTops)
+    array.clear(stripBottoms)
+
+    vwLine := na
+    pocLine := na
+    bg := na
+
+    // HIGH AND LOW
+    if showHigh
+        hLine := makeLine(
+             sessionStart, boxHigh, lineEnd,
+             highColor, hlWidth, hlStyle)
+
+    if showLow
+        lLine := makeLine(
+             sessionStart, boxLow, lineEnd,
+             lowColor, hlWidth, hlStyle)
+
+    // VERTICAL BORDERS
+    if showStart
+        sLine := line.new(
+             sessionStart, boxHigh,
+             sessionStart, boxLow,
+             xloc=xloc.bar_time,
+             color=borderColor,
+             width=borderWidth,
+             style=getStyle(borderStyle))
+
+    if showEnd
+        eLine := line.new(
+             sessionEnd, boxHigh,
+             sessionEnd, boxLow,
+             xloc=xloc.bar_time,
+             color=borderColor,
+             width=borderWidth,
+             style=getStyle(borderStyle))
+
+    // BACKGROUND
+    if showBG
+        bg := box.new(
+             sessionStart, boxHigh,
+             sessionEnd, boxLow,
+             xloc=xloc.bar_time,
+             bgcolor=bgColor,
+             border_color=color.new(borderColor, 100))
+
+    // PERCENTAGE LEVELS
+    float initialSpan = boxHigh - boxLow
+
+    if showP1
+        p1Line := makeLine(
+             sessionStart,
+             boxLow + initialSpan * pct1 / 100,
+             lineEnd, showPercentageEdges ? col1 : color.new(col1, 100), wid1, sty1)
+
+    if showP2
+        p2Line := makeLine(
+             sessionStart,
+             boxLow + initialSpan * pct2 / 100,
+             lineEnd, showPercentageEdges ? col2 : color.new(col2, 100), wid2, sty2)
+
+    if showP3
+        p3Line := makeLine(
+             sessionStart,
+             boxLow + initialSpan * pct3 / 100,
+             lineEnd, showPercentageEdges ? col3 : color.new(col3, 100), wid3, sty3)
+
+    if showP4
+        p4Line := makeLine(
+             sessionStart,
+             boxLow + initialSpan * pct4 / 100,
+             lineEnd, showPercentageEdges ? col4 : color.new(col4, 100), wid4, sty4)
+
+    if showP5
+        p5Line := makeLine(
+             sessionStart,
+             boxLow + initialSpan * pct5 / 100,
+             lineEnd, showPercentageEdges ? col5 : color.new(col5, 100), wid5, sty5)
+
+    // Mirror each percentage from the box high; 50% is shared by both directions.
+    if showP1 and pct1 != 50.0
+        p1Mirror := makeLine(sessionStart, boxHigh - initialSpan * pct1 / 100, lineEnd, showPercentageEdges ? col1 : color.new(col1, 100), wid1, sty1)
+    if showP2 and pct2 != 50.0
+        p2Mirror := makeLine(sessionStart, boxHigh - initialSpan * pct2 / 100, lineEnd, showPercentageEdges ? col2 : color.new(col2, 100), wid2, sty2)
+    if showP3 and pct3 != 50.0
+        p3Mirror := makeLine(sessionStart, boxHigh - initialSpan * pct3 / 100, lineEnd, showPercentageEdges ? col3 : color.new(col3, 100), wid3, sty3)
+    if showP4 and pct4 != 50.0
+        p4Mirror := makeLine(sessionStart, boxHigh - initialSpan * pct4 / 100, lineEnd, showPercentageEdges ? col4 : color.new(col4, 100), wid4, sty4)
+    if showP5 and pct5 != 50.0
+        p5Mirror := makeLine(sessionStart, boxHigh - initialSpan * pct5 / 100, lineEnd, showPercentageEdges ? col5 : color.new(col5, 100), wid5, sty5)
+
+    // VWAP LINE
+    if showVWAP
+        vwLine := makeLine(
+             sessionStart, na, lineEnd,
+             showPercentageEdges ? vwapColor : color.new(vwapColor, 100), vwapWidth, vwapStyle)
+
+    // VOLUME PROFILE POC LINE
+    if showPOC
+        pocLine := makeLine(
+             sessionStart, na, lineEnd,
+             showPercentageEdges ? pocColor : color.new(pocColor, 100), pocWidth, pocStyle)
+
+    // Create strips around both directions, the box VWAP, and the POC.
+    addBoxStrip(p1Line, col1, sessionStart, lineEnd)
+    addBoxStrip(p1Mirror, col1, sessionStart, lineEnd)
+    addBoxStrip(p2Line, col2, sessionStart, lineEnd)
+    addBoxStrip(p2Mirror, col2, sessionStart, lineEnd)
+    addBoxStrip(p3Line, col3, sessionStart, lineEnd)
+    addBoxStrip(p3Mirror, col3, sessionStart, lineEnd)
+    addBoxStrip(vwLine, vwapColor, sessionStart, lineEnd)
+    addBoxStrip(pocLine, pocColor, sessionStart, lineEnd)
+
+    // The 23.6% and 78.6% bands already have two directional edges:
+    // 21.4%–23.6% and 76.4%–78.6% of the box range.
+    if showPercentageBands
+        if not na(p4Line) and not na(p5Mirror)
+            linefill.new(p4Line, p5Mirror, color.new(col4, percentageBandTransparency))
+        if not na(p5Line) and not na(p4Mirror)
+            linefill.new(p5Line, p4Mirror, color.new(col5, percentageBandTransparency))
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// UPDATE VALUES WITHIN BOX
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+if active and barstate.isconfirmed
+
+    // HIGH / LOW
+    boxHigh := math.max(boxHigh, high)
+    boxLow := math.min(boxLow, low)
+
+    // Keep the weekday at the top-left corner as the box grows.
+    if not na(weekdayLabel)
+        label.set_y(weekdayLabel, boxHigh)
+
+    // VWAP
+    float vol = nz(volume, 0.0)
+
+    if vol > 0 and not na(vwapSource)
+        sumPV += vwapSource * vol
+        sumVol += vol
+
+    float priceVWAP = sumVol > 0 ? sumPV / sumVol : na
+
+    // COLLECT LOWER TIMEFRAME DATA FOR POC
+    int count = array.size(ltTime)
+
+    if (showPOC or (enableTradingSignals and signal_boxPOC)) and count > 0
+        for i = 0 to count - 1
+            int t = array.get(ltTime, i)
+
+            if t >= sessionStart and t < sessionEnd
+                array.push(vpHighs, array.get(ltHigh, i))
+                array.push(vpLows, array.get(ltLow, i))
+                array.push(vpVols, nz(array.get(ltVolume, i), 0.0))
+
+    // LEVEL PRICES
+    float boxSpan = boxHigh - boxLow
+
+    float level1 = boxLow + boxSpan * pct1 / 100
+    float level2 = boxLow + boxSpan * pct2 / 100
+    float level3 = boxLow + boxSpan * pct3 / 100
+    float level4 = boxLow + boxSpan * pct4 / 100
+    float level5 = boxLow + boxSpan * pct5 / 100
+
+    // UPDATE HIGH
+    if not na(hLine)
+        line.set_y1(hLine, boxHigh)
+        line.set_y2(hLine, boxHigh)
+
+    // UPDATE LOW
+    if not na(lLine)
+        line.set_y1(lLine, boxLow)
+        line.set_y2(lLine, boxLow)
+
+    // UPDATE BORDERS
+    if not na(sLine)
+        line.set_y1(sLine, boxHigh)
+        line.set_y2(sLine, boxLow)
+
+    if not na(eLine)
+        line.set_y1(eLine, boxHigh)
+        line.set_y2(eLine, boxLow)
+
+    // UPDATE BACKGROUND
+    if not na(bg)
+        box.set_top(bg, boxHigh)
+        box.set_bottom(bg, boxLow)
+
+    // UPDATE PERCENTAGE LINES
+    if not na(p1Line)
+        line.set_y1(p1Line, level1)
+        line.set_y2(p1Line, level1)
+
+    if not na(p2Line)
+        line.set_y1(p2Line, level2)
+        line.set_y2(p2Line, level2)
+
+    if not na(p3Line)
+        line.set_y1(p3Line, level3)
+        line.set_y2(p3Line, level3)
+
+    if not na(p4Line)
+        line.set_y1(p4Line, level4)
+        line.set_y2(p4Line, level4)
+
+    if not na(p5Line)
+        line.set_y1(p5Line, level5)
+        line.set_y2(p5Line, level5)
+
+    // Keep the high-to-low levels aligned as the box range changes.
+    if not na(p1Mirror)
+        float mirroredLevel1 = boxHigh - boxSpan * pct1 / 100
+        line.set_y1(p1Mirror, mirroredLevel1)
+        line.set_y2(p1Mirror, mirroredLevel1)
+
+    if not na(p2Mirror)
+        float mirroredLevel2 = boxHigh - boxSpan * pct2 / 100
+        line.set_y1(p2Mirror, mirroredLevel2)
+        line.set_y2(p2Mirror, mirroredLevel2)
+
+    if not na(p3Mirror)
+        float mirroredLevel3 = boxHigh - boxSpan * pct3 / 100
+        line.set_y1(p3Mirror, mirroredLevel3)
+        line.set_y2(p3Mirror, mirroredLevel3)
+
+    if not na(p4Mirror)
+        float mirroredLevel4 = boxHigh - boxSpan * pct4 / 100
+        line.set_y1(p4Mirror, mirroredLevel4)
+        line.set_y2(p4Mirror, mirroredLevel4)
+
+    if not na(p5Mirror)
+        float mirroredLevel5 = boxHigh - boxSpan * pct5 / 100
+        line.set_y1(p5Mirror, mirroredLevel5)
+        line.set_y2(p5Mirror, mirroredLevel5)
+
+    // UPDATE VWAP
+    if not na(vwLine) and not na(priceVWAP)
+        line.set_y1(vwLine, priceVWAP)
+        line.set_y2(vwLine, priceVWAP)
+
+    // UPDATE VOLUME PROFILE POC
+    if not na(pocLine)
+        float poc = calculatePOC(
+             vpHighs,
+             vpLows,
+             vpVols,
+             boxLow,
+             boxHigh,
+             rowLayout,
+             rowSize)
+
+        if not na(poc)
+            line.set_y1(pocLine, poc)
+            line.set_y2(pocLine, poc)
+
+    // Each strip is centered on its level and spans the configured share
+    // of the completed box range. The fill follows these edges automatically.
+    float halfStripHeight = boxSpan * boxStripPercent / 200.0
+    if array.size(stripCenters) > 0
+        for i = 0 to array.size(stripCenters) - 1
+            float centerPrice = line.get_y1(array.get(stripCenters, i))
+            if not na(centerPrice)
+                line top = array.get(stripTops, i)
+                line bottom = array.get(stripBottoms, i)
+                line.set_y1(top, centerPrice + halfStripHeight)
+                line.set_y2(top, centerPrice + halfStripHeight)
+                line.set_y1(bottom, centerPrice - halfStripHeight)
+                line.set_y2(bottom, centerPrice - halfStripHeight)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// DYNAMIC VWAP FROM BOX START TO THE LEVEL END
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Dynamic VWAP uses a separate accumulator so the horizontal box VWAP
+// remains fixed after the box closes. Each point is added on candle close.
+if showDynamicVWAP and not na(dynamicStart) and time >= dynamicStart and time < dynamicEnd and barstate.isconfirmed
+    float dynamicVolume = nz(volume, 0.0)
+    if dynamicVolume > 0 and not na(vwapSource)
+        dynamicSumPV += vwapSource * dynamicVolume
+        dynamicSumVol += dynamicVolume
+        float dynamicValue = dynamicSumPV / dynamicSumVol
+        if array.size(dynamicPoints) == 0
+            array.push(dynamicPoints, chart.point.from_time(dynamicStart, dynamicValue))
+        array.push(dynamicPoints, chart.point.from_time(math.min(time_close, dynamicEnd), dynamicValue))
+        if not na(dynamicVWAPLine)
+            polyline.delete(dynamicVWAPLine)
+        dynamicVWAPLine := polyline.new(dynamicPoints, xloc=xloc.bar_time, line_color=color.new(vwapColor, 50), line_style=getStyle(vwapStyle), line_width=vwapWidth)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// EMA LINES FROM BOX START TO THE LEVEL END
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// Calculate standard EMAs across all chart history, but draw them only
+// from the box start through the same end time as the dynamic VWAP.
+float ema9 = ta.ema(close, 9)
+float ema21 = ta.ema(close, 21)
+bool emaWindow = not na(dynamicStart) and time >= dynamicStart and time < dynamicEnd and barstate.isconfirmed
+if emaWindow
+    int pointTime = math.min(time_close, dynamicEnd)
+    if showEMA9 and not na(ema9)
+        if array.size(ema9Points) == 0
+            array.push(ema9Points, chart.point.from_time(dynamicStart, ema9))
+        array.push(ema9Points, chart.point.from_time(pointTime, ema9))
+        if not na(ema9Line)
+            polyline.delete(ema9Line)
+        ema9Line := polyline.new(ema9Points, xloc=xloc.bar_time, line_color=color.new(ema9Color, 50), line_width=ema9Width)
+    if showEMA21 and not na(ema21)
+        if array.size(ema21Points) == 0
+            array.push(ema21Points, chart.point.from_time(dynamicStart, ema21))
+        array.push(ema21Points, chart.point.from_time(pointTime, ema21))
+        if not na(ema21Line)
+            polyline.delete(ema21Line)
+        ema21Line := polyline.new(ema21Points, xloc=xloc.bar_time, line_color=color.new(ema21Color, 50), line_width=ema21Width)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// PREVIOUS DAILY AND WEEKLY KEY LEVELS
+// Values follow the symbol's daily/weekly candles and session settings.
+// PDH/PDL are the last completed daily candle; -1, -2 and -3
+// refer to the preceding completed daily candles.
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[dh1, dl1, dh2, dl2, dh3, dl3, dh4, dl4] = request.security(syminfo.tickerid, "D", [high[1], low[1], high[2], low[2], high[3], low[3], high[4], low[4]], lookahead=barmerge.lookahead_on)
+[wh1, wl1] = request.security(syminfo.tickerid, "W", [high[1], low[1]], lookahead=barmerge.lookahead_on)
+
+// Record actual chart-bar opens at trading-period changes. Each older daily
+// level starts at the open immediately after its own source candle.
+bool dailyOpen = timeframe.change("D")
+bool weeklyOpen = timeframe.change("W")
+int dayStart0 = ta.valuewhen(dailyOpen, time, 0)
+int dayStart1 = ta.valuewhen(dailyOpen, time, 1)
+int dayStart2 = ta.valuewhen(dailyOpen, time, 2)
+int dayStart3 = ta.valuewhen(dailyOpen, time, 3)
+int weekStart = ta.valuewhen(weeklyOpen, time, 0)
+
+// Snapshot the levels known at each trading-day open. In replay these
+// snapshots stop at the replay bar, so future daily values are not used.
+type KeyDay
+    int start
+    float dh1
+    float dl1
+    float dh2
+    float dl2
+    float dh3
+    float dl3
+    float dh4
+    float dl4
+    float wh1
+    float wl1
+
+var array<KeyDay> keyDays = array.new<KeyDay>()
+if dailyOpen and barstate.isconfirmed
+    array.push(keyDays, KeyDay.new(time, dh1, dl1, dh2, dl2, dh3, dl3, dh4, dl4, wh1, wl1))
+    if array.size(keyDays) > 500
+        array.shift(keyDays)
+
+var array<line> keyLines = array.new_line()
+var array<label> keyLabels = array.new_label()
+
+addKeyLevel(float price, int startTime, string name, color levelColor, int levelWidth, int labelOffset, string levelStyle) =>
+    if not na(price) and not na(startTime)
+        line levelLine = line.new(startTime, price, startTime + 1, price, xloc=xloc.bar_time, extend=extend.right, color=levelColor, width=levelWidth, style=levelStyle)
+        label levelLabel = label.new(bar_index + labelOffset, price, name, xloc=xloc.bar_index, style=label.style_label_up, color=color.new(levelColor, 100), textcolor=levelColor, size=size.small)
+        array.push(keyLines, levelLine)
+        array.push(keyLabels, levelLabel)
+
+// Historical values are limited to their trading day, with labels on that
+// day's segment. Current values retain the existing right-extended lines.
+addHistoricalKeyLevel(float price, int startTime, int endTime, string name, color levelColor, int levelWidth, string levelStyle, bool weekly) =>
+    if not na(price)
+        line levelLine = line.new(startTime, price, endTime, price, xloc=xloc.bar_time, color=levelColor, width=levelWidth, style=levelStyle)
+        int labelTime = startTime + int((endTime - startTime) * (weekly ? 0.12 : 0.02))
+        label levelLabel = label.new(labelTime, price, name, xloc=xloc.bar_time, style=label.style_label_up, color=color.new(levelColor, 100), textcolor=levelColor, size=size.small)
+        array.push(keyLines, levelLine)
+        array.push(keyLabels, levelLabel)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// 5-MINUTE, 15-MINUTE AND HOURLY CANDLE PREVIEWS
+// Each group includes the developing candle and spans the selected lookback.
+// The actual elapsed-time filter does not fill market closures with old bars.
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+int count5 = previewHours * 12
+int count15 = previewHours * 4
+int count60 = previewHours
+
+// This function runs in the requested timeframe. Each record contains a
+// timestamp followed by open, high, low, and close, newest candle first.
+previewData(int candleCount) =>
+    array<float> values = array.new_float()
+    for i = 0 to candleCount - 1
+        array.push(values, time[i])
+        array.push(values, open[i])
+        array.push(values, high[i])
+        array.push(values, low[i])
+        array.push(values, close[i])
+    values
+
+array<float> preview5 = request.security(syminfo.tickerid, "5", previewData(count5), lookahead=barmerge.lookahead_off)
+array<float> preview15 = request.security(syminfo.tickerid, "15", previewData(count15), lookahead=barmerge.lookahead_off)
+array<float> preview60 = request.security(syminfo.tickerid, "60", previewData(count60), lookahead=barmerge.lookahead_off)
+
+var array<box> previewBodies = array.new_box()
+var array<line> previewWicks = array.new_line()
+
+// Use future bar indices so candles stay separated across market closures.
+drawPreview(array<float> data, int candleCount, int startTime, int candleStep, int bodyWidth, int cutoffTime, color upColor, color downColor) =>
+    for i = 0 to candleCount - 1
+        int dataIndex = (candleCount - 1 - i) * 5
+        float candleTime = array.get(data, dataIndex)
+        float o = array.get(data, dataIndex + 1)
+        float h = array.get(data, dataIndex + 2)
+        float l = array.get(data, dataIndex + 3)
+        float c = array.get(data, dataIndex + 4)
+        if not na(candleTime) and candleTime >= cutoffTime and not na(o) and not na(h) and not na(l) and not na(c)
+            int center = startTime + i * candleStep + 1
+            int left = center - int(bodyWidth / 2)
+            color candleColor = c >= o ? upColor : downColor
+            line wick = line.new(center, h, center, l, xloc=xloc.bar_index, color=candleColor)
+            box body = box.new(left, math.max(o, c), left + bodyWidth, math.min(o, c), xloc=xloc.bar_index, border_color=candleColor, bgcolor=candleColor)
+            array.push(previewWicks, wick)
+            array.push(previewBodies, body)
+
+if barstate.islast
+    while array.size(previewBodies) > 0
+        box.delete(array.pop(previewBodies))
+    while array.size(previewWicks) > 0
+        line.delete(array.pop(previewWicks))
+    int cutoffTime = time - previewHours * 60 * 60 * 1000
+    int totalCandles = (show5mCandles ? count5 : 0) + (show15mCandles ? count15 : 0) + (showHourlyCandles ? count60 : 0)
+    int groups = (show5mCandles ? 1 : 0) + (show15mCandles ? 1 : 0) + (showHourlyCandles ? 1 : 0)
+    int availableBars = 499 - hourlyGap - math.max(0, groups - 1) * candleGroupGap
+    int candleStep = totalCandles > 0 and totalCandles * 3 <= availableBars ? 3 : 2
+    int bodyWidth = 2
+    int nextStart = bar_index + hourlyGap
+    if show5mCandles and not na(preview5)
+        drawPreview(preview5, count5, nextStart, candleStep, bodyWidth, cutoffTime, preview5Up, preview5Down)
+        nextStart += count5 * candleStep + candleGroupGap
+    if show15mCandles and not na(preview15)
+        drawPreview(preview15, count15, nextStart, candleStep, bodyWidth, cutoffTime, preview15Up, preview15Down)
+        nextStart += count15 * candleStep + candleGroupGap
+    if showHourlyCandles and not na(preview60)
+        drawPreview(preview60, count60, nextStart, candleStep, bodyWidth, cutoffTime, preview60Up, preview60Down)
+
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// SESSION RANGES AND MOST RECENT COMPLETED HIGHS / LOWS
+// Reference indicator defaults, interpreted in New York local time:
+// Defaults: Asian 20:00–02:00; London 03:00–07:00; New York 08:00–12:00.
+// Change them under each session's settings group.
+// One-minute bars provide session boundaries independent of chart timeframe.
+// Ranges use the chart symbol's prices and available trading hours.
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[exchangeTimes, exchangeHighs, exchangeLows] = request.security_lower_tf(syminfo.tickerid, "1", [time, high, low], ignore_invalid_timeframe=true)
+
+// Each call maintains its own running range, completed range, and background.
+trackExchangeSession(int t, float h, float l, int durationMs, int startMinute, int endMinute) =>
+    var float developingHigh = na
+    var float developingLow = na
+    var int scheduledClose = na
+    var int scheduledStart = na
+    var float completedHigh = na
+    var float completedLow = na
+    var int completedStart = na
+    if not na(scheduledClose) and t >= scheduledClose
+        completedHigh := developingHigh
+        completedLow := developingLow
+        completedStart := scheduledStart
+        developingHigh := na
+        developingLow := na
+        scheduledClose := na
+    int minuteOfDay = hour(t, TZ) * 60 + minute(t, TZ)
+    int day = dayofweek(t, TZ)
+    bool overnightSession = endMinute <= startMinute
+    bool inHours = overnightSession ? minuteOfDay >= startMinute or minuteOfDay < endMinute : minuteOfDay >= startMinute and minuteOfDay < endMinute
+    // The Asian session starts Sunday through Thursday and ends Monday through Friday.
+    bool tradingDay = overnightSession ? (minuteOfDay >= startMinute ? day >= dayofweek.sunday and day <= dayofweek.thursday : day >= dayofweek.monday and day <= dayofweek.friday) : day >= dayofweek.monday and day <= dayofweek.friday
+    if tradingDay and inHours and not na(h) and not na(l)
+        if na(scheduledClose)
+            int nextDay = overnightSession and minuteOfDay >= startMinute ? 1 : 0
+            int previousDay = overnightSession and minuteOfDay < endMinute ? 1 : 0
+            scheduledStart := timestamp(TZ, year(t, TZ), month(t, TZ), dayofmonth(t, TZ) - previousDay, int(math.floor(startMinute / 60)), startMinute % 60)
+            scheduledClose := timestamp(TZ, year(t, TZ), month(t, TZ), dayofmonth(t, TZ) + nextDay, int(math.floor(endMinute / 60)), endMinute % 60)
+            developingHigh := h
+            developingLow := l
+        else
+            developingHigh := math.max(developingHigh, h)
+            developingLow := math.min(developingLow, l)
+    if not na(scheduledClose) and t + durationMs >= scheduledClose
+        completedHigh := developingHigh
+        completedLow := developingLow
+        completedStart := scheduledStart
+        developingHigh := na
+        developingLow := na
+        scheduledClose := na
+    [completedHigh, completedLow, completedStart, developingHigh, developingLow, scheduledStart, scheduledClose]
+
+// Store session data separately from drawings. Historical lines are created
+// after processing the chart, only for the visible range.
+var array<int> historicalKinds = array.new_int()
+var array<int> historicalStarts = array.new_int()
+var array<float> historicalHighs = array.new_float()
+var array<float> historicalLows = array.new_float()
+
+// "HHMM-HHMM" session strings to minutes after midnight.
+sessionStartMinute(string s) =>
+    int(str.tonumber(str.substring(s, 0, 2))) * 60 + int(str.tonumber(str.substring(s, 2, 4)))
+sessionEndMinute(string s) =>
+    int(str.tonumber(str.substring(s, 5, 7))) * 60 + int(str.tonumber(str.substring(s, 7, 9)))
+
+int asiaStartMin = sessionStartMinute(asiaHours)
+int asiaEndMin = sessionEndMinute(asiaHours)
+int londonStartMin = sessionStartMinute(londonHours)
+int londonEndMin = sessionEndMinute(londonHours)
+int newYorkStartMin = sessionStartMinute(newYorkHours)
+int newYorkEndMin = sessionEndMinute(newYorkHours)
+
+// Close time of a session (kind 0 Asian, 1 London, 2 New York) from its start.
+sessionEndFor(int kind, int startTime) =>
+    int sm = kind == 0 ? asiaStartMin : kind == 1 ? londonStartMin : newYorkStartMin
+    int em = kind == 0 ? asiaEndMin : kind == 1 ? londonEndMin : newYorkEndMin
+    int extraDay = em <= sm ? 1 : 0
+    timestamp(TZ, year(startTime, TZ), month(startTime, TZ), dayofmonth(startTime, TZ) + extraDay, int(math.floor(em / 60)), em % 60)
+
+// A prior level that stays live until price trades through it.
+// kind: 0 Asian, 1 London, 2 New York, 3 Daily.
+type POI
+    int kind
+    bool isHigh
+    float price
+    int start
+    int activeFrom
+    int takenAt
+
+var array<POI> pois = array.new<POI>()
+
+addPOI(int kind, bool isHigh, float price, int startTime, int activeFrom) =>
+    if not na(price) and not na(startTime)
+        array.push(pois, POI.new(kind, isHigh, price, startTime, activeFrom, na))
+        if array.size(pois) > 300
+            array.shift(pois)
+
+rememberSession(int kind, int startTime, float highPrice, float lowPrice) =>
+    int activeFrom = sessionEndFor(kind, startTime)
+    addPOI(kind, true, highPrice, startTime, activeFrom)
+    addPOI(kind, false, lowPrice, startTime, activeFrom)
+    array.push(historicalKinds, kind)
+    array.push(historicalStarts, startTime)
+    array.push(historicalHighs, highPrice)
+    array.push(historicalLows, lowPrice)
+    if array.size(historicalStarts) > 1000
+        array.shift(historicalKinds)
+        array.shift(historicalStarts)
+        array.shift(historicalHighs)
+        array.shift(historicalLows)
+
+var float tokyoHigh = na
+var float tokyoLow = na
+var int tokyoStart = na
+var float tokyoActiveHigh = na
+var float tokyoActiveLow = na
+var int tokyoActiveStart = na
+var int tokyoActiveEnd = na
+var float londonHigh = na
+var float londonLow = na
+var int londonStart = na
+var float londonActiveHigh = na
+var float londonActiveLow = na
+var int londonActiveStart = na
+var int londonActiveEnd = na
+var float newYorkHigh = na
+var float newYorkLow = na
+var int newYorkStart = na
+var float newYorkActiveHigh = na
+var float newYorkActiveLow = na
+var int newYorkActiveStart = na
+var int newYorkActiveEnd = na
+
+int exchangeCount = array.size(exchangeTimes)
+bool useChartFallback = exchangeCount == 0 and timeframe.isintraday and timeframe.in_seconds() <= 900
+int effectiveCount = useChartFallback ? 1 : exchangeCount
+if barstate.isconfirmed and effectiveCount > 0
+    for i = 0 to effectiveCount - 1
+        int t = useChartFallback ? time : array.get(exchangeTimes, i)
+        float h = useChartFallback ? high : array.get(exchangeHighs, i)
+        float l = useChartFallback ? low : array.get(exchangeLows, i)
+        int durationMs = useChartFallback ? int(time_close - time) : 60000
+        [th, tl, tc, tah, tal, tas, tae] = trackExchangeSession(t, h, l, durationMs, asiaStartMin, asiaEndMin)
+        [lh, ll, lc, lah, lal, las, lae] = trackExchangeSession(t, h, l, durationMs, londonStartMin, londonEndMin)
+        [nh, nl, nc, nah, nal, nas, nae] = trackExchangeSession(t, h, l, durationMs, newYorkStartMin, newYorkEndMin)
+        tokyoActiveHigh := tah
+        tokyoActiveLow := tal
+        tokyoActiveStart := tas
+        tokyoActiveEnd := tae
+        londonActiveHigh := lah
+        londonActiveLow := lal
+        londonActiveStart := las
+        londonActiveEnd := lae
+        newYorkActiveHigh := nah
+        newYorkActiveLow := nal
+        newYorkActiveStart := nas
+        newYorkActiveEnd := nae
+        if not na(tc) and (na(tokyoStart) or tc != tokyoStart)
+            rememberSession(0, tc, th, tl)
+        if not na(lc) and (na(londonStart) or lc != londonStart)
+            rememberSession(1, lc, lh, ll)
+        if not na(nc) and (na(newYorkStart) or nc != newYorkStart)
+            rememberSession(2, nc, nh, nl)
+        tokyoHigh := th
+        tokyoLow := tl
+        tokyoStart := tc
+        londonHigh := lh
+        londonLow := ll
+        londonStart := lc
+        newYorkHigh := nh
+        newYorkLow := nl
+        newYorkStart := nc
+
+var array<line> exchangeLines = array.new_line()
+var array<label> exchangeLabels = array.new_label()
+
+drawExchangeLevel(float price, int startTime, string name, color levelColor, int offset, bool createLine) =>
+    if not na(price) and not na(startTime)
+        if createLine
+            line level = line.new(startTime, price, startTime + 1, price, xloc=xloc.bar_time, extend=extend.right, color=levelColor, width=exchangeLineWidth, style=line.style_solid)
+            array.push(exchangeLines, level)
+        label caption = label.new(bar_index + offset, price, name, xloc=xloc.bar_index, style=label.style_label_up, color=color.new(levelColor, 100), textcolor=levelColor, size=size.small)
+        array.push(exchangeLabels, caption)
+
+if barstate.islast
+    while array.size(exchangeLines) > 0
+        line.delete(array.pop(exchangeLines))
+    while array.size(exchangeLabels) > 0
+        label.delete(array.pop(exchangeLabels))
+    while array.size(exchangeBackgroundBoxes) > 0
+        box.delete(array.pop(exchangeBackgroundBoxes))
+    if array.size(historicalStarts) > 0
+        int backgroundsDrawn = 0
+        for i = array.size(historicalStarts) - 1 to 0
+            int kind = array.get(historicalKinds, i)
+            int startTime = array.get(historicalStarts, i)
+            bool enabled = kind == 0 ? showAsianBackground : kind == 1 ? showLondonBackground : showNewYorkBackground
+            int endTime = sessionEndFor(kind, startTime)
+            if enabled and startTime <= chart.right_visible_bar_time and endTime >= chart.left_visible_bar_time and backgroundsDrawn < 100
+                color background = kind == 0 ? asianBackground : kind == 1 ? londonBackground : newYorkBackground
+                box sessionBox = box.new(startTime, array.get(historicalHighs, i), endTime, array.get(historicalLows, i), xloc=xloc.bar_time, border_color=color.new(background, 100), bgcolor=background)
+                array.push(exchangeBackgroundBoxes, sessionBox)
+                backgroundsDrawn += 1
+    // Show the developing range too; it is not yet in the completed history.
+    if showAsianBackground and not na(tokyoActiveEnd) and not na(tokyoActiveHigh)
+        box b = box.new(tokyoActiveStart, tokyoActiveHigh, math.min(time_close, tokyoActiveEnd), tokyoActiveLow, xloc=xloc.bar_time, border_color=color.new(asianBackground, 100), bgcolor=asianBackground)
+        array.push(exchangeBackgroundBoxes, b)
+    if showLondonBackground and not na(londonActiveEnd) and not na(londonActiveHigh)
+        box b = box.new(londonActiveStart, londonActiveHigh, math.min(time_close, londonActiveEnd), londonActiveLow, xloc=xloc.bar_time, border_color=color.new(londonBackground, 100), bgcolor=londonBackground)
+        array.push(exchangeBackgroundBoxes, b)
+    if showNewYorkBackground and not na(newYorkActiveEnd) and not na(newYorkActiveHigh)
+        box b = box.new(newYorkActiveStart, newYorkActiveHigh, math.min(time_close, newYorkActiveEnd), newYorkActiveLow, xloc=xloc.bar_time, border_color=color.new(newYorkBackground, 100), bgcolor=newYorkBackground)
+        array.push(exchangeBackgroundBoxes, b)
+    if showSessionHistory and array.size(historicalStarts) > 0
+        int nextAsian = na
+        int nextLondon = na
+        int nextNewYork = na
+        int rendered = 0
+        // Walk newest to oldest to determine when each session is replaced.
+        for i = array.size(historicalStarts) - 1 to 0
+            int kind = array.get(historicalKinds, i)
+            int startTime = array.get(historicalStarts, i)
+            int endTime = kind == 0 ? nextAsian : kind == 1 ? nextLondon : nextNewYork
+            bool enabled = kind == 0 ? showTokyoSession : kind == 1 ? showLondonSession : showNewYorkSession
+            bool visible = enabled and startTime <= chart.right_visible_bar_time and (na(endTime) or endTime >= chart.left_visible_bar_time)
+            if visible and rendered < 120
+                color levelColor = kind == 0 ? tokyoSessionColor : kind == 1 ? londonSessionColor : newYorkSessionColor
+                int lineEndTime = na(endTime) ? startTime + 1 : endTime
+                string extension = na(endTime) ? extend.right : extend.none
+                line hi = line.new(startTime, array.get(historicalHighs, i), lineEndTime, array.get(historicalHighs, i), xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth)
+                line lo = line.new(startTime, array.get(historicalLows, i), lineEndTime, array.get(historicalLows, i), xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth)
+                array.push(exchangeLines, hi)
+                array.push(exchangeLines, lo)
+                if not na(endTime)
+                    string sessionName = kind == 0 ? "Asian" : kind == 1 ? "London" : "New York"
+                    int labelTime = startTime + 60000
+                    label highLabel = label.new(labelTime, array.get(historicalHighs, i), sessionName + " H", xloc=xloc.bar_time, style=label.style_label_up, color=color.new(levelColor, 100), textcolor=levelColor, size=size.small)
+                    label lowLabel = label.new(labelTime, array.get(historicalLows, i), sessionName + " L", xloc=xloc.bar_time, style=label.style_label_up, color=color.new(levelColor, 100), textcolor=levelColor, size=size.small)
+                    array.push(exchangeLabels, highLabel)
+                    array.push(exchangeLabels, lowLabel)
+                rendered += 2
+            if kind == 0
+                nextAsian := startTime
+            else if kind == 1
+                nextLondon := startTime
+            else
+                nextNewYork := startTime
+    if showTokyoSession
+        drawExchangeLevel(tokyoHigh, tokyoStart, "Asian H", tokyoSessionColor, 1, not showSessionHistory)
+        drawExchangeLevel(tokyoLow, tokyoStart, "Asian L", tokyoSessionColor, 1, not showSessionHistory)
+    if showLondonSession
+        drawExchangeLevel(londonHigh, londonStart, "London H", londonSessionColor, 10, not showSessionHistory)
+        drawExchangeLevel(londonLow, londonStart, "London L", londonSessionColor, 10, not showSessionHistory)
+    if showNewYorkSession
+        drawExchangeLevel(newYorkHigh, newYorkStart, "New York H", newYorkSessionColor, 21, not showSessionHistory)
+        drawExchangeLevel(newYorkLow, newYorkStart, "New York L", newYorkSessionColor, 21, not showSessionHistory)
+
+
+// Render visible daily/weekly levels last to keep them within drawing limits.
+if barstate.islast
+    while array.size(keyLines) > 0
+        line.delete(array.pop(keyLines))
+    while array.size(keyLabels) > 0
+        label.delete(array.pop(keyLabels))
+    if showHistoricalKeyLevels and array.size(keyDays) > 1
+        int historicalDrawn = 0
+        for i = array.size(keyDays) - 2 to 0
+            KeyDay d = array.get(keyDays, i)
+            KeyDay nextDay = array.get(keyDays, i + 1)
+            if d.start <= chart.right_visible_bar_time and nextDay.start >= chart.left_visible_bar_time and historicalDrawn < 160
+                if showDailyLevels
+                    addHistoricalKeyLevel(d.dh1, d.start, nextDay.start, "PDH", dailyColor, dailyWidth, line.style_dashed, false)
+                    addHistoricalKeyLevel(d.dl1, d.start, nextDay.start, "PDL", dailyColor, dailyWidth, line.style_dashed, false)
+                    if showOlderDaily
+                        addHistoricalKeyLevel(d.dh2, d.start, nextDay.start, "PDH-1", color.new(dailyColor, 25), keyWidth, line.style_dashed, false)
+                        addHistoricalKeyLevel(d.dl2, d.start, nextDay.start, "PDL-1", color.new(dailyColor, 25), keyWidth, line.style_dashed, false)
+                        addHistoricalKeyLevel(d.dh3, d.start, nextDay.start, "PDH-2", color.new(dailyColor, 45), keyWidth, line.style_dashed, false)
+                        addHistoricalKeyLevel(d.dl3, d.start, nextDay.start, "PDL-2", color.new(dailyColor, 45), keyWidth, line.style_dashed, false)
+                        addHistoricalKeyLevel(d.dh4, d.start, nextDay.start, "PDH-3", color.new(dailyColor, 65), keyWidth, line.style_dashed, false)
+                        addHistoricalKeyLevel(d.dl4, d.start, nextDay.start, "PDL-3", color.new(dailyColor, 65), keyWidth, line.style_dashed, false)
+                if showWeeklyLevels
+                    addHistoricalKeyLevel(d.wh1, d.start, nextDay.start, "PWH", weeklyColor, weeklyWidth, line.style_dotted, true)
+                    addHistoricalKeyLevel(d.wl1, d.start, nextDay.start, "PWL", weeklyColor, weeklyWidth, line.style_dotted, true)
+                historicalDrawn += 10
+    bool currentDayVisible = not na(dayStart0) and chart.right_visible_bar_time >= dayStart0
+    if showDailyLevels and currentDayVisible
+        addKeyLevel(dh1, dayStart0, "PDH", dailyColor, dailyWidth, 1, line.style_dashed)
+        addKeyLevel(dl1, dayStart0, "PDL", dailyColor, dailyWidth, 1, line.style_dashed)
+        if showOlderDaily
+            addKeyLevel(dh2, dayStart1, "PDH-1", color.new(dailyColor, 25), keyWidth, 1, line.style_dashed)
+            addKeyLevel(dl2, dayStart1, "PDL-1", color.new(dailyColor, 25), keyWidth, 1, line.style_dashed)
+            addKeyLevel(dh3, dayStart2, "PDH-2", color.new(dailyColor, 45), keyWidth, 1, line.style_dashed)
+            addKeyLevel(dl3, dayStart2, "PDL-2", color.new(dailyColor, 45), keyWidth, 1, line.style_dashed)
+            addKeyLevel(dh4, dayStart3, "PDH-3", color.new(dailyColor, 65), keyWidth, 1, line.style_dashed)
+            addKeyLevel(dl4, dayStart3, "PDL-3", color.new(dailyColor, 65), keyWidth, 1, line.style_dashed)
+    if showWeeklyLevels and currentDayVisible
+        addKeyLevel(wh1, weekStart, "PWH", weeklyColor, weeklyWidth, 8, line.style_dotted)
+        addKeyLevel(wl1, weekStart, "PWL", weeklyColor, weeklyWidth, 8, line.style_dotted)
+
+
+
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// UNTAKEN PRIOR LEVELS (POI)
+// Older session highs/lows and prior daily highs/lows stay live until price
+// trades through them. They are checked on confirmed chart candles after
+// their session closes. The nearest live level above and below the previous
+// close is also offered as a trading-signal key line.
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+int dayStart4 = ta.valuewhen(dailyOpen, time, 4)
+
+// The previous daily candle becomes a POI at each new trading-day open.
+if dailyOpen and barstate.isconfirmed and not na(dayStart1)
+    addPOI(3, true, dh1, dayStart1, time)
+    addPOI(3, false, dl1, dayStart1, time)
+
+poiKindEnabled(int kind) =>
+    kind == 0 ? poiAsia : kind == 1 ? poiLondon : kind == 2 ? poiNewYork : poiDaily
+
+var float poiAbove = na
+var float poiBelow = na
+if barstate.isconfirmed
+    int poiCutoff = time - poiLookbackDays * 86400000
+    while array.size(pois) > 0 and array.get(pois, 0).start < poiCutoff
+        array.shift(pois)
+    float reference = nz(close[1], open)
+    float bestAbove = na
+    float bestBelow = na
+    for p in pois
+        if na(p.takenAt) and time >= p.activeFrom
+            // Nearest levels use the state before this candle, so a level
+            // taken on this candle can still start a signal sweep.
+            if poiKindEnabled(p.kind)
+                if p.price > reference and (na(bestAbove) or p.price < bestAbove)
+                    bestAbove := p.price
+                if p.price < reference and (na(bestBelow) or p.price > bestBelow)
+                    bestBelow := p.price
+            if p.isHigh ? high >= p.price : low <= p.price
+                p.takenAt := time
+    poiAbove := bestAbove
+    poiBelow := bestBelow
+
+var array<line> poiLines = array.new_line()
+var array<label> poiLabels = array.new_label()
+
+if barstate.islast
+    while array.size(poiLines) > 0
+        line.delete(array.pop(poiLines))
+    while array.size(poiLabels) > 0
+        label.delete(array.pop(poiLabels))
+    if showPOILevels and array.size(pois) > 0
+        int drawn = 0
+        for i = array.size(pois) - 1 to 0
+            if drawn >= poiMaxDrawn
+                break
+            POI p = array.get(pois, i)
+            // Skip levels the session and daily sections already draw.
+            bool duplicate = switch p.kind
+                0 => showTokyoSession and p.start == tokyoStart
+                1 => showLondonSession and p.start == londonStart
+                2 => showNewYorkSession and p.start == newYorkStart
+                => showDailyLevels and p.start >= (showOlderDaily ? dayStart4 : dayStart1)
+            bool live = na(p.takenAt)
+            if poiKindEnabled(p.kind) and not duplicate and time >= p.activeFrom and (live or showTakenPOI)
+                color baseColor = switch p.kind
+                    0 => tokyoSessionColor
+                    1 => londonSessionColor
+                    2 => newYorkSessionColor
+                    => dailyColor
+                color c = live ? baseColor : color.new(baseColor, 60)
+                int x2 = live ? p.start + 1 : p.takenAt
+                line poiLine = line.new(p.start, p.price, x2, p.price, xloc=xloc.bar_time, extend=live ? extend.right : extend.none, color=c, width=poiWidth, style=getStyle(poiStyle))
+                string kindName = switch p.kind
+                    0 => "Asian"
+                    1 => "London"
+                    2 => "NY"
+                    => "Day"
+                string caption = kindName + (p.isHigh ? " H " : " L ") + str.format_time(p.activeFrom - 1, "EEE dd", TZ) + (live ? "" : " ✕")
+                label poiLabel = label.new(p.start, p.price, caption, xloc=xloc.bar_time, style=p.isHigh ? label.style_label_lower_left : label.style_label_upper_left, color=color.new(c, 100), textcolor=c, size=size.small)
+                array.push(poiLines, poiLine)
+                array.push(poiLabels, poiLabel)
+                drawn += 1
+
+signalZone(float entry, float level, color fillColor, string caption) =>
+    box.new(time_close, math.max(entry, level), time_close + 5 * 60000, math.min(entry, level),
+         xloc=xloc.bar_time, bgcolor=fillColor, border_color=na,
+         text=caption, text_color=#414B55, text_size=size.tiny)
+
+type SignalSweep
+    int side
+    int startedAt
+    float reversalPrice
+    float extreme
+    int extremeAt
+
+startSignalSweep(int side, float reversalDistance, int candleMidpoint) =>
+    float extreme = side == 1 ? low : high
+    SignalSweep.new(side, time, extreme + side * reversalDistance, extreme, candleMidpoint)
+
+var int boxReadyAt = na
+var float signalPOC = na
+if newBox
+    signalPOC := na
+    boxReadyAt := time == sessionStart ? sessionEnd : na
+
+var array<string> signalLevelNames = array.from("Box Low", "Box High", "Box VWAP", "Box POC", "Percentage Level 1", "Mirrored Percentage Level 1", "Percentage Level 2", "Mirrored Percentage Level 2", "Percentage Level 3", "Mirrored Percentage Level 3", "Percentage Level 4", "Mirrored Percentage Level 4", "Percentage Level 5", "Mirrored Percentage Level 5", "Asian Low", "Asian High", "London Low", "London High", "New York Low", "New York High", "PDL", "PDH", "PDL-1", "PDH-1", "PDL-2", "PDH-2", "PDL-3", "PDH-3", "PWL", "PWH", "Untaken POI Below", "Untaken POI Above")
+var array<SignalSweep> pendingSweeps = array.new<SignalSweep>(array.size(signalLevelNames))
+if newDay or newBox
+    array.fill(pendingSweeps, na)
+
+float longSignalLabel = na
+float shortSignalLabel = na
+bool signalWindow = not na(boxReadyAt) and boxReadyAt >= midnight and time >= boxReadyAt and time_close <= lineEnd and boxHigh > boxLow
+if enableTradingSignals and timeframe.isintraday and barstate.isconfirmed and signalWindow
+    if signal_boxPOC and not signalWindow[1]
+        signalPOC := calculatePOC(vpHighs, vpLows, vpVols, boxLow, boxHigh, rowLayout, rowSize)
+    float span = boxHigh - boxLow
+    float reversalDistance = span * sweepPercent / 100
+    int windowMs = sweepMinutes * 60000
+    // A session belongs to today if it started today, or last evening for overnight hours.
+    bool freshAsia = not na(tokyoStart) and tokyoStart >= (asiaEndMin <= asiaStartMin ? midnight - 86400000 : midnight)
+    bool freshLondon = not na(londonStart) and londonStart >= (londonEndMin <= londonStartMin ? midnight - 86400000 : midnight)
+    bool freshNewYork = newYorkStart >= midnight
+    array<float> levels = array.from(
+         signal_boxLow ? (boxLow) : na,
+         signal_boxHigh ? (boxHigh) : na,
+         signal_boxVWAP ? (sumVol > 0 ? sumPV / sumVol : na) : na,
+         signal_boxPOC ? signalPOC : na,
+         signal_pct1 ? (boxLow + span * pct1 / 100) : na,
+         signal_mirror1 ? (boxHigh - span * pct1 / 100) : na,
+         signal_pct2 ? (boxLow + span * pct2 / 100) : na,
+         signal_mirror2 ? (boxHigh - span * pct2 / 100) : na,
+         signal_pct3 ? (boxLow + span * pct3 / 100) : na,
+         signal_mirror3 ? (boxHigh - span * pct3 / 100) : na,
+         signal_pct4 ? (boxLow + span * pct4 / 100) : na,
+         signal_mirror4 ? (boxHigh - span * pct4 / 100) : na,
+         signal_pct5 ? (boxLow + span * pct5 / 100) : na,
+         signal_mirror5 ? (boxHigh - span * pct5 / 100) : na,
+         signal_tokyoLow ? (freshAsia ? tokyoLow : na) : na,
+         signal_tokyoHigh ? (freshAsia ? tokyoHigh : na) : na,
+         signal_londonLow ? (freshLondon ? londonLow : na) : na,
+         signal_londonHigh ? (freshLondon ? londonHigh : na) : na,
+         signal_newYorkLow ? (freshNewYork ? newYorkLow : na) : na,
+         signal_newYorkHigh ? (freshNewYork ? newYorkHigh : na) : na,
+         signal_dl1 ? (dl1) : na,
+         signal_dh1 ? (dh1) : na,
+         signal_dl2 ? (dl2) : na,
+         signal_dh2 ? (dh2) : na,
+         signal_dl3 ? (dl3) : na,
+         signal_dh3 ? (dh3) : na,
+         signal_dl4 ? (dl4) : na,
+         signal_dh4 ? (dh4) : na,
+         signal_weeklyLow ? (wl1) : na,
+         signal_weeklyHigh ? (wh1) : na,
+         signal_poiBelow ? poiBelow : na,
+         signal_poiAbove ? poiAbove : na)
+
+    float labelMargin = math.max(syminfo.mintick, span * signalLabelMargin / 100)
+    int candleMidpoint = time + int((time_close - time) / 2)
+    for [i, level] in levels
+        if na(level)
+            continue
+
+        SignalSweep sweep = array.get(pendingSweeps, i)
+        if not na(sweep) and time_close - sweep.startedAt > windowMs
+            sweep := na
+
+        bool canStart = time_close - time < windowMs
+        // A wick touch or a cross can start the setup.
+        bool reachedDown = (open >= level or close[1] >= level) and low <= level and (low < level or high > level)
+        bool reachedUp = (open <= level or close[1] <= level) and high >= level and (high > level or low < level)
+
+        if na(sweep) and canStart
+            // A close across the line establishes the direction even when the bar opens across it.
+            bool closedAcross = (close < level and close[1] >= level) or (close > level and close[1] <= level)
+            float approach = closedAcross or open == level ? close[1] : open
+            bool startedDown = reachedDown and (not reachedUp or approach > level or (approach == level and close < level))
+            bool startedUp = reachedUp and (not reachedDown or approach < level or (approach == level and close > level))
+            if startedDown
+                sweep := startSignalSweep(1, reversalDistance, candleMidpoint)
+            else if startedUp
+                sweep := startSignalSweep(-1, reversalDistance, candleMidpoint)
+
+        if not na(sweep)
+            float candleExtreme = sweep.side == 1 ? low : high
+            if (sweep.extreme - candleExtreme) * sweep.side > 0
+                sweep.extreme := candleExtreme
+                sweep.extremeAt := candleMidpoint
+            bool confirmed = time > sweep.startedAt and (close - sweep.reversalPrice) * sweep.side > 0
+            if confirmed
+                bool isLong = sweep.side == 1
+                if isLong
+                    float labelPrice = math.min(low, sweep.extreme) - labelMargin
+                    longSignalLabel := math.min(nz(longSignalLabel, labelPrice), labelPrice)
+                else
+                    float labelPrice = math.max(high, sweep.extreme) + labelMargin
+                    shortSignalLabel := math.max(nz(shortSignalLabel, labelPrice), labelPrice)
+
+                array<chart.point> triangle = array.from(
+                     chart.point.from_time(sweep.startedAt, sweep.reversalPrice),
+                     chart.point.from_time(sweep.extremeAt, sweep.extreme),
+                     chart.point.from_time(time_close, sweep.reversalPrice))
+                polyline.new(triangle, closed=true, xloc=xloc.bar_time, line_color=isLong ? color.teal : color.maroon)
+
+                if showSignalBoxes
+                    float gap = (close - sweep.extreme) * sweep.side
+                    float risk = math.max(syminfo.mintick, math.round_to_mintick(gap * riskMultiplier))
+                    float reward = math.max(syminfo.mintick, math.round_to_mintick(risk * rewardRiskRatio))
+                    string caption = (isLong ? "Long" : "Short") + " · " + array.get(signalLevelNames, i) + " · " + str.tostring(reward / risk, "#.##") + "R"
+                    signalZone(close, close + sweep.side * reward, color.new(#4A90E2, 85), caption)
+                    signalZone(close, close - sweep.side * risk, color.new(#F06470, 85), "")
+                // A return through the line can also begin the opposite excursion.
+                int returnSide = sweep.side
+                sweep := na
+                if canStart and returnSide == 1 and reachedUp and close > level
+                    sweep := startSignalSweep(-1, reversalDistance, candleMidpoint)
+                else if canStart and returnSide == -1 and reachedDown and close < level
+                    sweep := startSignalSweep(1, reversalDistance, candleMidpoint)
+        array.set(pendingSweeps, i, sweep)
+
+plotshape(longSignalLabel, "Long Trading Signal", shape.labelup, location.absolute, color.teal, text="LONG", textcolor=color.white, size=size.tiny)
+plotshape(shortSignalLabel, "Short Trading Signal", shape.labeldown, location.absolute, color.maroon, text="SHORT", textcolor=color.white, size=size.tiny)
+
+// Fixed date display follows the visible chart window, not the latest bar.
+var table visibleDateTable = table.new(position.top_right, 1, 1)
+if barstate.islast
+    if showVisibleDates
+        string leftDate = str.format_time(chart.left_visible_bar_time, "EEE yy-MM-dd", TZ)
+        string rightDate = str.format_time(chart.right_visible_bar_time, "EEE yy-MM-dd", TZ)
+        string visibleText = leftDate == rightDate ? leftDate : leftDate + "  —  " + rightDate
+        table.cell(visibleDateTable, 0, 0, "NY  " + visibleText, text_color=color.black, bgcolor=color.new(color.white, 15), text_size=size.normal)
+    else
+        table.clear(visibleDateTable, 0, 0)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// SESSION SWEEP STRATEGY (HYPOTHESIS FROM NOV–DEC 2026 SCREENSHOTS)
+// The 9:30–9:45 box decides the day. After it closes, one of two things
+// tends to happen at a box edge:
+//   A · Sweep & Reclaim: price pokes beyond the box edge, usually into an
+//       overnight level (Asian, London, PDH/PDL, PWH/PWL, untaken POI) sitting
+//       just outside it, then closes back inside. Trade back into the box:
+//       target the opposite edge, stop beyond the sweep extreme.
+//   B · Break & Retest: price closes outside the box, pulls back to the edge,
+//       holds it with a candle closing away from the box on the VWAP side.
+//       Trade the continuation: target the next overnight level, stop back
+//       inside the box edge.
+// Each setup trades at most once per side per day. Results are tracked
+// candle by candle (stop checked first) and summarised in a table.
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GSS = "━━ STRATEGY · BOX SWEEP & RETEST ━━"
+bool sweepSetupA = strategyBoxReclaim
+bool sweepSetupB = strategyBoxRetest
+bool enableSweepStrategy = sweepSetupA or sweepSetupB
+sweepRequireLevel = input.bool(false, "Reclaim · Needs an Overnight Level Swept", group=GSS, display=display.none,
+     tooltip="Off: a sweep of the box edge alone qualifies, and the label names any overnight level that was also swept. On: only sweeps that reach an Asian, London, daily, weekly or untaken POI level qualify.")
+sweepLevelNear = input.float(10.0, "Level Counts if Within (% of Box) of Edge", minval=0, step=1, group=GSS, display=display.none)
+sweepMaxOutside = input.int(60, "Reclaim · Max Minutes Outside the Box", minval=1, group=GSS, display=display.none)
+sweepRetestPct = input.float(15.0, "Retest · Zone (% of Box) Beyond Edge", minval=0, step=1, group=GSS, display=display.none)
+sweepStopBuffer = input.float(5.0, "Stop Buffer (% of Box)", minval=0, step=1, group=GSS, display=display.none)
+sweepTargetMode = input.string("Further of Edge / Min R", "Reclaim · Target", options=["Opposite Box Edge", "Box Mid", "Further of Edge / Min R"], group=GSS, display=display.none)
+sweepMinRR = input.float(1.5, "Minimum Reward / Risk", minval=0.5, step=0.1, group=GSS, display=display.none)
+sweepUsePOI = input.bool(true, "Use Untaken POIs as Levels", group=GSS, display=display.none)
+sweepLastHour = input.int(12, "Last Entry Hour (NY)", minval=0, maxval=23, group=GSS, inline="sle", display=display.none)
+sweepLastMin = input.int(0, "Minute", minval=0, maxval=59, group=GSS, inline="sle", display=display.none)
+sweepFlatHour = input.int(16, "Flat By Hour (NY)", minval=0, maxval=23, group=GSS, inline="sfl", display=display.none)
+sweepFlatMin = input.int(0, "Minute", minval=0, maxval=59, group=GSS, inline="sfl", display=display.none)
+showSweepStats = input.bool(true, "Show Results Table", group=GSS, display=display.none)
+
+type SweepTrade
+    string setup
+    int side
+    float entry
+    float stop
+    float target
+    int openedAt
+    int flatAt
+    box rewardBox
+    box riskBox
+    label tag
+    bool done
+
+var array<SweepTrade> sweepTrades = array.new<SweepTrade>()
+var int aWins = 0
+var int aLosses = 0
+var int aFlats = 0
+var float aNetR = 0.0
+var int bWins = 0
+var int bLosses = 0
+var int bFlats = 0
+var float bNetR = 0.0
+
+// Excursion and acceptance state for the current day's box.
+var int upStart = na
+var float upExtreme = na
+var int dnStart = na
+var float dnExtreme = na
+var bool upAccepted = false
+var bool dnAccepted = false
+var bool upLeftZone = false
+var bool dnLeftZone = false
+var bool tookALong = false
+var bool tookAShort = false
+var bool tookBLong = false
+var bool tookBShort = false
+var float sweepPV = 0.0
+var float sweepVol = 0.0
+
+if newBox
+    upStart := na
+    upExtreme := na
+    dnStart := na
+    dnExtreme := na
+    upAccepted := false
+    dnAccepted := false
+    upLeftZone := false
+    dnLeftZone := false
+    tookALong := false
+    tookAShort := false
+    tookBLong := false
+    tookBShort := false
+    sweepPV := 0.0
+    sweepVol := 0.0
+
+if barstate.isconfirmed and nz(volume) > 0
+    sweepPV += hlc3 * volume
+    sweepVol += volume
+float sweepVWAP = sweepVol > 0 ? sweepPV / sweepVol : na
+
+// Name of the most extreme level reached by the excursion near the box edge.
+// side -1 checks levels around the box high, side 1 around the box low.
+sweptLevelName(int side, float extreme, float edge, float span, array<float> prices, array<string> names) =>
+    string best = ""
+    float bestPrice = na
+    for [i, p] in prices
+        if not na(p)
+            bool near = side == -1 ? p >= edge - span * sweepLevelNear / 100 : p <= edge + span * sweepLevelNear / 100
+            bool reached = side == -1 ? extreme >= p : extreme <= p
+            if near and reached and (na(bestPrice) or (p - bestPrice) * side < 0)
+                bestPrice := p
+                best := array.get(names, i)
+    best
+
+// Nearest level in the trade direction at least minDist from entry.
+nextLevel(int side, float entry, float minDist, array<float> prices) =>
+    float best = na
+    for p in prices
+        if not na(p) and (p - entry) * side >= minDist and (na(best) or (p - best) * side < 0)
+            best := p
+    best
+
+openSweepTrade(string setup, int side, float entry, float stop, float target, string reason, int flatAt) =>
+    float risk = math.abs(entry - stop)
+    float rr = math.abs(target - entry) / risk
+    box rb = box.new(time_close, math.max(entry, target), time_close + 60000, math.min(entry, target), xloc=xloc.bar_time, bgcolor=color.new(#4A90E2, 80), border_color=na)
+    box sb = box.new(time_close, math.max(entry, stop), time_close + 60000, math.min(entry, stop), xloc=xloc.bar_time, bgcolor=color.new(#F06470, 80), border_color=na)
+    string caption = (setup == "A" ? "Reclaim" : "Retest") + (side == 1 ? " LONG" : " SHORT") + "\n" + reason + "\n" + str.tostring(rr, "#.#") + "R"
+    label lb = label.new(time, side == 1 ? low : high, caption, xloc=xloc.bar_time, style=side == 1 ? label.style_label_up : label.style_label_down, color=side == 1 ? color.teal : color.maroon, textcolor=color.white, size=size.small)
+    array.push(sweepTrades, SweepTrade.new(setup, side, entry, stop, target, time, flatAt, rb, sb, lb, false))
+
+int sweepLastEntry = timestamp(TZ, yr, mo, dy, sweepLastHour, sweepLastMin)
+int sweepFlatAt = timestamp(TZ, yr, mo, dy, sweepFlatHour, sweepFlatMin)
+bool sweepWindow = not na(boxReadyAt) and boxReadyAt >= midnight and time >= boxReadyAt and time < sweepLastEntry and boxHigh > boxLow
+
+if enableSweepStrategy and timeframe.isintraday and barstate.isconfirmed and sweepWindow
+    float span = boxHigh - boxLow
+    float buffer = span * sweepStopBuffer / 100
+    bool asiaToday = not na(tokyoStart) and tokyoStart >= (asiaEndMin <= asiaStartMin ? midnight - 86400000 : midnight)
+    bool londonToday = not na(londonStart) and londonStart >= (londonEndMin <= londonStartMin ? midnight - 86400000 : midnight)
+    array<float> levelPrices = array.from(
+         asiaToday ? tokyoHigh : na, asiaToday ? tokyoLow : na,
+         londonToday ? londonHigh : na, londonToday ? londonLow : na,
+         dh1, dl1, wh1, wl1,
+         sweepUsePOI ? poiAbove : na, sweepUsePOI ? poiBelow : na)
+    array<string> levelNames = array.from("Asian H", "Asian L", "London H", "London L", "PDH", "PDL", "PWH", "PWL", "POI", "POI")
+
+    // Track excursions beyond each box edge (wicks count).
+    if high > boxHigh
+        upStart := na(upStart) ? time : upStart
+        upExtreme := na(upExtreme) ? high : math.max(upExtreme, high)
+    if low < boxLow
+        dnStart := na(dnStart) ? time : dnStart
+        dnExtreme := na(dnExtreme) ? low : math.min(dnExtreme, low)
+
+    // A · SHORT: excursion above the box, close back inside.
+    if sweepSetupA and not tookAShort and not na(upStart) and close < boxHigh and time_close - upStart <= sweepMaxOutside * 60000
+        string swept = sweptLevelName(-1, upExtreme, boxHigh, span, levelPrices, levelNames)
+        if not sweepRequireLevel or swept != ""
+            float stop = upExtreme + buffer
+            float risk = stop - close
+            float target = switch sweepTargetMode
+                "Box Mid" => boxLow + span / 2
+                "Opposite Box Edge" => boxLow
+                => math.min(boxLow, close - sweepMinRR * risk)
+            if risk > 0 and target < close
+                openSweepTrade("A", -1, close, stop, target, "Sweep " + (swept != "" ? swept : "Box H"), sweepFlatAt)
+                tookAShort := true
+
+    // A · LONG: excursion below the box, close back inside.
+    if sweepSetupA and not tookALong and not na(dnStart) and close > boxLow and time_close - dnStart <= sweepMaxOutside * 60000
+        string swept = sweptLevelName(1, dnExtreme, boxLow, span, levelPrices, levelNames)
+        if not sweepRequireLevel or swept != ""
+            float stop = dnExtreme - buffer
+            float risk = close - stop
+            float target = switch sweepTargetMode
+                "Box Mid" => boxLow + span / 2
+                "Opposite Box Edge" => boxHigh
+                => math.max(boxHigh, close + sweepMinRR * risk)
+            if risk > 0 and target > close
+                openSweepTrade("A", 1, close, stop, target, "Sweep " + (swept != "" ? swept : "Box L"), sweepFlatAt)
+                tookALong := true
+
+    // B · LONG: accepted above the box, retest of the box high holds.
+    // A retest only counts after price first left the retest zone.
+    float retestZone = span * sweepRetestPct / 100
+    if upAccepted
+        if close <= boxHigh
+            upAccepted := false
+            upLeftZone := false
+        else if sweepSetupB and not tookBLong and upLeftZone and low <= boxHigh + retestZone and close > open and (na(sweepVWAP) or close > sweepVWAP)
+            float stop = math.min(low, boxHigh) - buffer
+            float risk = close - stop
+            float nextUp = nextLevel(1, close, sweepMinRR * risk, levelPrices)
+            float target = na(nextUp) ? close + sweepMinRR * risk : nextUp
+            if risk > 0
+                openSweepTrade("B", 1, close, stop, target, "Retest Box H", sweepFlatAt)
+                tookBLong := true
+        if upAccepted and high > boxHigh + retestZone
+            upLeftZone := true
+    else if close > boxHigh
+        upAccepted := true
+        upLeftZone := high > boxHigh + retestZone
+
+    // B · SHORT: accepted below the box, retest of the box low holds.
+    if dnAccepted
+        if close >= boxLow
+            dnAccepted := false
+            dnLeftZone := false
+        else if sweepSetupB and not tookBShort and dnLeftZone and high >= boxLow - retestZone and close < open and (na(sweepVWAP) or close < sweepVWAP)
+            float stop = math.max(high, boxLow) + buffer
+            float risk = stop - close
+            float nextDown = nextLevel(-1, close, sweepMinRR * risk, levelPrices)
+            float target = na(nextDown) ? close - sweepMinRR * risk : nextDown
+            if risk > 0
+                openSweepTrade("B", -1, close, stop, target, "Retest Box L", sweepFlatAt)
+                tookBShort := true
+        if dnAccepted and low < boxLow - retestZone
+            dnLeftZone := true
+    else if close < boxLow
+        dnAccepted := true
+        dnLeftZone := low < boxLow - retestZone
+
+    // An excursion ends once price closes back inside the box.
+    if close <= boxHigh
+        upStart := na
+        upExtreme := na
+    if close >= boxLow
+        dnStart := na
+        dnExtreme := na
+
+// Resolve open trades: stop is checked before target on the same candle.
+if barstate.isconfirmed and array.size(sweepTrades) > 0
+    for tr in sweepTrades
+        if not tr.done and time > tr.openedAt
+            float risk = math.abs(tr.entry - tr.stop)
+            bool hitStop = tr.side == 1 ? low <= tr.stop : high >= tr.stop
+            bool hitTarget = tr.side == 1 ? high >= tr.target : low <= tr.target
+            float r = na
+            if hitStop
+                r := -1.0
+            else if hitTarget
+                r := math.abs(tr.target - tr.entry) / risk
+            else if time_close >= tr.flatAt
+                r := (close - tr.entry) * tr.side / risk
+            box.set_right(tr.rewardBox, time_close)
+            box.set_right(tr.riskBox, time_close)
+            if not na(r)
+                tr.done := true
+                string outcome = hitStop ? "✗ -1R" : hitTarget ? "✓ +" + str.tostring(r, "#.#") + "R" : "Flat " + str.tostring(r, "#.#") + "R"
+                label.set_text(tr.tag, label.get_text(tr.tag) + "\n" + outcome)
+                if tr.setup == "A"
+                    aWins += hitTarget and not hitStop ? 1 : 0
+                    aLosses += hitStop ? 1 : 0
+                    aFlats += not hitStop and not hitTarget ? 1 : 0
+                    aNetR += r
+                else
+                    bWins += hitTarget and not hitStop ? 1 : 0
+                    bLosses += hitStop ? 1 : 0
+                    bFlats += not hitStop and not hitTarget ? 1 : 0
+                    bNetR += r
+    for i = array.size(sweepTrades) - 1 to 0
+        if array.get(sweepTrades, i).done
+            array.remove(sweepTrades, i)
+
+var table sweepTable = table.new(position.bottom_right, 5, 3, bgcolor=color.new(color.white, 10), border_width=1)
+if barstate.islast
+    table.clear(sweepTable, 0, 0, 4, 2)
+if barstate.islast and showSweepStats and enableSweepStrategy
+    table.cell(sweepTable, 0, 0, "Setup", text_size=size.small)
+    table.cell(sweepTable, 1, 0, "W / L / Flat", text_size=size.small)
+    table.cell(sweepTable, 2, 0, "Win %", text_size=size.small)
+    table.cell(sweepTable, 3, 0, "Net R", text_size=size.small)
+    table.cell(sweepTable, 4, 0, "Avg R", text_size=size.small)
+    int aCount = aWins + aLosses + aFlats
+    int bCount = bWins + bLosses + bFlats
+    int row = 1
+    if sweepSetupA
+        table.cell(sweepTable, 0, row, "Box Sweep & Reclaim", text_size=size.small)
+        table.cell(sweepTable, 1, row, str.format("{0} / {1} / {2}", aWins, aLosses, aFlats), text_size=size.small)
+        table.cell(sweepTable, 2, row, aCount > 0 ? str.tostring(100.0 * aWins / aCount, "#") + "%" : "–", text_size=size.small)
+        table.cell(sweepTable, 3, row, str.tostring(aNetR, "#.#"), text_size=size.small)
+        table.cell(sweepTable, 4, row, aCount > 0 ? str.tostring(aNetR / aCount, "#.##") : "–", text_size=size.small)
+        row += 1
+    if sweepSetupB
+        table.cell(sweepTable, 0, row, "Box Break & Retest", text_size=size.small)
+        table.cell(sweepTable, 1, row, str.format("{0} / {1} / {2}", bWins, bLosses, bFlats), text_size=size.small)
+        table.cell(sweepTable, 2, row, bCount > 0 ? str.tostring(100.0 * bWins / bCount, "#") + "%" : "–", text_size=size.small)
+        table.cell(sweepTable, 3, row, str.tostring(bNetR, "#.#"), text_size=size.small)
+        table.cell(sweepTable, 4, row, bCount > 0 ? str.tostring(bNetR / bCount, "#.##") : "–", text_size=size.small)
+
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// STRATEGY · LINE REVERSAL (SIGNALS ONLY)
+// How the turns in the Nov 2026 screenshots formed, in order:
+//   1. Stretch: a run of candles carries price far from the 21 EMA.
+//   2. Sweep: the run's extreme trades into or through a key line
+//      (box edge, Asian, London, prior NY, PDH/PDL, PWH/PWL).
+//   3. Shift: a large opposite candle closes back across that line and
+//      across the 9 EMA, usually engulfing the last candles of the run.
+//   4. (Optional) the 9 EMA crosses the 21 EMA soon after.
+// A signal prints on the candle that completes the selected confirmation.
+//━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+string GREV = "━━ STRATEGY · LINE REVERSAL ━━"
+revLookback = input.int(10, "Sweep Lookback (Bars)", minval=2, maxval=50, group=GREV, display=display.none,
+     tooltip="How many candles back the sweep extreme may be from the shift candle.")
+revStretchATR = input.float(2.0, "Stretch from 21 EMA (× ATR)", minval=0, step=0.25, group=GREV, display=display.none,
+     tooltip="At the extreme, price must be at least this many ATRs away from the 21 EMA. 0 turns the check off.")
+revTouchATR = input.float(0.25, "Line Touch Tolerance (× ATR)", minval=0, step=0.05, group=GREV, display=display.none,
+     tooltip="A wick that stops this close to a line still counts as a sweep.")
+revBodyMult = input.float(1.5, "Shift Candle Body (× Avg Body)", minval=0.5, step=0.1, group=GREV, display=display.none)
+revNeedEngulf = input.bool(true, "Shift Candle Must Engulf Previous Body", group=GREV, display=display.none)
+revNeedCross = input.bool(false, "Also Wait for 9/21 EMA Cross", group=GREV, display=display.none,
+     tooltip="Later, safer signal: after the shift candle, wait for the 9 EMA to cross the 21 EMA within the lookback.")
+revCooldown = input.int(15, "Bars Between Same-Side Signals", minval=1, group=GREV, display=display.none)
+revStartHour = input.int(9, "Window Start (NY)", minval=0, maxval=23, group=GREV, inline="rws", display=display.none)
+revStartMin = input.int(30, "Minute", minval=0, maxval=59, group=GREV, inline="rws", display=display.none)
+revEndHour = input.int(16, "Window End (NY)", minval=0, maxval=23, group=GREV, inline="rwe", display=display.none)
+revEndMin = input.int(0, "Minute", minval=0, maxval=59, group=GREV, inline="rwe", display=display.none)
+
+float revATR = ta.atr(14)
+float revAvgBody = ta.sma(math.abs(close - open), 20)
+float revHH = ta.highest(high, revLookback)
+float revLL = ta.lowest(low, revLookback)
+float revUpStretch = ta.highest(high - ema21, revLookback)
+float revDownStretch = ta.highest(ema21 - low, revLookback)
+bool revCrossDown = ta.crossunder(ema9, ema21)
+bool revCrossUp = ta.crossover(ema9, ema21)
+
+var int revLastShort = na
+var int revLastLong = na
+var int revPendingShort = na
+var int revPendingLong = na
+var string revPendingShortName = ""
+var string revPendingLongName = ""
+var float revPendingShortLevel = na
+var float revPendingLongLevel = na
+
+// The line nearest the extreme that the extreme reached (within tolerance)
+// and that the current close is back across. side -1 = highs, 1 = lows.
+revSweptLine(int side, float extreme, float tol, array<float> prices, array<string> names) =>
+    string best = ""
+    float bestPrice = na
+    for [i, p] in prices
+        if not na(p)
+            bool reached = side == -1 ? extreme >= p - tol : extreme <= p + tol
+            bool backAcross = side == -1 ? close < p : close > p
+            if reached and backAcross and (na(bestPrice) or math.abs(extreme - p) < math.abs(extreme - bestPrice))
+                bestPrice := p
+                best := array.get(names, i)
+    [best, bestPrice]
+
+revSignal(int side, string lineName) =>
+    label.new(time, side == 1 ? low : high, (side == 1 ? "REV LONG" : "REV SHORT") + "\n" + lineName, xloc=xloc.bar_time,
+         style=side == 1 ? label.style_label_up : label.style_label_down,
+         color=side == 1 ? color.rgb(0, 137, 123) : color.rgb(230, 81, 0), textcolor=color.white, size=size.small)
+
+int revStart = timestamp(TZ, yr, mo, dy, revStartHour, revStartMin)
+int revEnd = timestamp(TZ, yr, mo, dy, revEndHour, revEndMin)
+bool revWindow = time >= revStart and time < revEnd
+
+if strategyReversal and timeframe.isintraday and barstate.isconfirmed and revWindow and not na(revATR)
+    bool boxDone = not na(boxReadyAt) and boxReadyAt >= midnight and time >= boxReadyAt
+    bool asiaNow = not na(tokyoStart) and tokyoStart >= (asiaEndMin <= asiaStartMin ? midnight - 86400000 : midnight)
+    bool londonNow = not na(londonStart) and londonStart >= (londonEndMin <= londonStartMin ? midnight - 86400000 : midnight)
+    bool priorNY = not na(newYorkStart) and newYorkStart < midnight
+    array<float> revPrices = array.from(
+         boxDone ? boxHigh : na, boxDone ? boxLow : na,
+         asiaNow ? tokyoHigh : na, asiaNow ? tokyoLow : na,
+         londonNow ? londonHigh : na, londonNow ? londonLow : na,
+         priorNY ? newYorkHigh : na, priorNY ? newYorkLow : na,
+         dh1, dl1, dh2, dl2, dh3, dl3, wh1, wl1)
+    array<string> revNames = array.from("Box H", "Box L", "Asian H", "Asian L", "London H", "London L", "Prev NY H", "Prev NY L",
+         "PDH", "PDL", "PDH-1", "PDL-1", "PDH-2", "PDL-2", "PWH", "PWL")
+    float tol = revATR * revTouchATR
+    bool bigBody = math.abs(close - open) >= revBodyMult * revAvgBody
+
+    // SHORT: stretched run up, sweep of a line, big bearish shift candle.
+    bool shortCooled = na(revLastShort) or bar_index - revLastShort >= revCooldown
+    if shortCooled and close < open and bigBody and close < ema9 and (not revNeedEngulf or close < math.min(open[1], close[1])) and (revStretchATR == 0 or revUpStretch >= revStretchATR * revATR)
+        [lineName, linePrice] = revSweptLine(-1, revHH, tol, revPrices, revNames)
+        if lineName != ""
+            if revNeedCross
+                revPendingShort := bar_index
+                revPendingShortName := lineName
+                revPendingShortLevel := revHH
+            else
+                revSignal(-1, lineName)
+                revLastShort := bar_index
+
+    // LONG: stretched run down, sweep of a line, big bullish shift candle.
+    bool longCooled = na(revLastLong) or bar_index - revLastLong >= revCooldown
+    if longCooled and close > open and bigBody and close > ema9 and (not revNeedEngulf or close > math.max(open[1], close[1])) and (revStretchATR == 0 or revDownStretch >= revStretchATR * revATR)
+        [lineName, linePrice] = revSweptLine(1, revLL, tol, revPrices, revNames)
+        if lineName != ""
+            if revNeedCross
+                revPendingLong := bar_index
+                revPendingLongName := lineName
+                revPendingLongLevel := revLL
+            else
+                revSignal(1, lineName)
+                revLastLong := bar_index
+
+    // Optional EMA-cross confirmation; cancelled if the extreme is exceeded.
+    if revNeedCross and not na(revPendingShort)
+        if high > revPendingShortLevel or bar_index - revPendingShort > revLookback
+            revPendingShort := na
+        else if revCrossDown
+            revSignal(-1, revPendingShortName)
+            revLastShort := bar_index
+            revPendingShort := na
+    if revNeedCross and not na(revPendingLong)
+        if low < revPendingLongLevel or bar_index - revPendingLong > revLookback
+            revPendingLong := na
+        else if revCrossUp
+            revSignal(1, revPendingLongName)
+            revLastLong := bar_index
+            revPendingLong := na

@@ -1,0 +1,35 @@
+{
+  "name": "box-range-kit-viewer",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite --open",
+    "build": "vite build",
+    "sample": "tsx scripts/sample.ts",
+    "days": "tsx scripts/prepare.ts",
+    "events": "tsx scripts/events.ts",
+    "download": "bash scripts/download.sh"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "lightweight-charts": "^5.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "24.18.0",
+      "onFail": "download"
+    }
+  }
+}

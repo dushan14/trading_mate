@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trading Mate</title>
+  </head>
+  <body>
+    <!-- Left: feature navigation -->
+    <nav class="rail">
+      <div class="brand" title="Trading Mate">TM</div>
+      <a class="rail-item active" href="#" title="Chart">
+        <svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6" /></svg>
+        <span>Chart</span>
+      </a>
+      <a class="rail-item disabled" title="Trading diary (coming soon)">
+        <svg viewBox="0 0 24 24"><path d="M6 4h11a1 1 0 0 1 1 1v15H7a1 1 0 0 1-1-1zM6 17h12M9 8h6M9 11h4" /></svg>
+        <span>Diary</span>
+      </a>
+      <a class="rail-item disabled" title="Analysis (coming soon)">
+        <svg viewBox="0 0 24 24"><path d="M4 20h16M7 16l4-5 3 3 5-7" /></svg>
+        <span>Analysis</span>
+      </a>
+    </nav>
+
+    <!-- Centre: chart -->
+    <main>
+      <header class="toolbar">
+        <div class="daynav">
+          <button id="prev" class="icon" title="Previous day (←)"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg></button>
+          <input type="date" id="date" />
+          <button id="next" class="icon" title="Next day (→)"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg></button>
+        </div>
+        <div id="status" class="status"></div>
+        <div class="tools">
+          <button id="export" class="icon" title="Screenshot this day (PNG)"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg></button>
+          <button id="rangeToggle" class="icon" title="Screenshot a date range"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /></svg></button>
+          <div id="rangePop" class="pop" hidden>
+            <div class="pop-title">Screenshot a date range</div>
+            <label>From <input type="date" id="from" /></label>
+            <label>To <input type="date" id="to" /></label>
+            <button id="exportRange" class="primary">Export PNGs</button>
+            <p class="hint">Chrome saves straight into a folder you pick.</p>
+          </div>
+        </div>
+        <span class="sep"></span>
+        <button id="panelToggle" class="icon" title="Settings panel"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg></button>
+      </header>
+
+      <div class="stage">
+        <div id="chart"></div>
+
+      </div>
+    </main>
+
+    <!-- Right: collapsible settings -->
+    <aside class="panel">
+      <div class="panel-head">
+        <span>Settings</span>
+        <button id="panelClose" class="icon" title="Collapse panel"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg></button>
+      </div>
+      <div class="panel-body">
+        <section>
+          <h2>Indicators</h2>
+          <div id="indList"></div>
+          <button id="loadInd" class="ghost wide" title="Pick a .js indicator, plus its .json settings if it has one">+ Load indicator script…</button>
+          <div id="indMsg" class="ind-err"></div>
+        </section>
+
+        <section>
+          <h2>Display</h2>
+          <label class="switch"><input type="checkbox" id="context" /><i></i><span id="contextLabel">Overnight context</span></label>
+          <label class="switch"><input type="checkbox" id="legend" /><i></i><span>Colour key on chart</span></label>
+        </section>
+
+        <section>
+          <h2>Lines</h2>
+          <div id="groups"></div>
+        </section>
+
+        <p class="hint">← / → change day · F fits the chart · edit <code>indicators/</code> and save to reload</p>
+      </div>
+    </aside>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
