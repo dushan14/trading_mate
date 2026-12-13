@@ -189,7 +189,7 @@ export class Overlay implements ISeriesPrimitive<Time> {
         ctx.stroke();
       }
       if (!l.label) continue;
-      const text = `${l.name}  ${fmtPrice(l.price)}`;
+      const text = l.name;
       if (y < 0) above.push({ text, color: l.color, price: l.price });
       else if (y > H) below.push({ text, color: l.color, price: l.price });
       else labels.push({ y, text, color: l.color });

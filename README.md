@@ -23,8 +23,10 @@ try the app. Delete `data/raw/sample.csv` before preparing the real data.
 
 ## Using the viewer
 
-- **← / →** step through trading days; or pick a date.
-- **F** fits the whole day back on screen.
+- **← / →** step through trading days; or pick a date. Each new day opens
+  fitted to the screen with the price axis in auto-scale, even if you had
+  dragged or zoomed the axis on the previous day.
+- **F** fits the whole day back on screen and turns price auto-scale back on.
 - Each day (on screen and in every PNG) runs from the **Asian session start,
   20:00 New York the evening before**, to the **daily 1-hour market break,
   17:00 New York** (02:30 IST in US summer time, 03:30 IST in winter). Change it in `indicators/config.json` → `view.startNY` /

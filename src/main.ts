@@ -51,7 +51,7 @@ const chartEl = $("chart");
 const chart: IChartApi = createChart(chartEl, {
   autoSize: true,
   layout: { background: { color: "#ffffff" }, textColor: "#333", fontSize: 12 },
-  grid: { vertLines: { color: "rgba(0,0,0,0.04)" }, horzLines: { color: "rgba(0,0,0,0.04)" } },
+  grid: { vertLines: { visible: false }, horzLines: { visible: false } },
   rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.05 } },
   timeScale: {
     borderVisible: false,
@@ -79,6 +79,16 @@ const candles: ISeriesApi<"Candlestick"> = chart.addSeries(CandlestickSeries, {
 const overlay = new Overlay();
 candles.attachPrimitive(overlay);
 let curveSeries: ISeriesApi<"Line">[] = [];
+
+/**
+ * Fits the whole day on screen: all candles across, and the price axis back
+ * in auto-scale. Dragging the price axis switches auto-scale off, and it would
+ * otherwise stay off, leaving the next day's candles out of view.
+ */
+function fitView() {
+  chart.priceScale("right").applyOptions({ autoScale: true });
+  chart.timeScale().fitContent();
+}
 
 const lwStyle = (s: LineStyle) => (s === "dashed" ? LwLineStyle.Dashed : s === "dotted" ? LwLineStyle.Dotted : LwLineStyle.Solid);
 
@@ -213,7 +223,7 @@ async function render(date: string) {
     showLegend: prefs.legend,
   });
 
-  chart.timeScale().fitContent();
+  fitView();
   renderLines(runs);
   renderIndicators();
   const i = dates.indexOf(date);
@@ -416,7 +426,7 @@ document.addEventListener("keydown", (e) => {
   if ((e.target as HTMLElement).tagName === "INPUT" && (e.target as HTMLInputElement).type === "date") return;
   if (e.key === "ArrowLeft") step(-1);
   else if (e.key === "ArrowRight") step(1);
-  else if (e.key === "f") chart.timeScale().fitContent();
+  else if (e.key === "f") fitView();
 });
 window.addEventListener("hashchange", () => {
   const d = location.hash.slice(1);
