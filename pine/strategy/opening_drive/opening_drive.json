@@ -1,0 +1,15 @@
+{
+  "open": "09:30",
+  "driveMinutes": 2,
+  "stopMode": "range",
+  "stopBuffer": 0.05,
+  "stopUnits": 0.25,
+  "minStopUnits": 0.05,
+  "rr": 0,
+  "exit": "09:45",
+  "exitAfterMinutes": 0,
+  "minDriveUnits": 0,
+  "candlesAgree": true,
+  "openVsOvernight": "any",
+  "unitFactor": 0.27
+}

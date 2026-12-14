@@ -13,142 +13,19 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import appConfig from "../app.config.json" with { type: "json" };
-import boxRangeKitConfig from "../pine/indicator/box_range_kit/config.json" with { type: "json" };
-import indicator from "../pine/indicator/box_range_kit/box_range_kit";
-import { buildContext, eventsEnd, type DayFile, type IndexFile } from "../lib/context";
+import { eventsEnd } from "../lib/context";
 import { findEvents, toCsv } from "../lib/events";
-import { zoned } from "../lib/time";
-import type { Bar, IndicatorOutput } from "../lib/types";
+import { cfg, closeBefore, f, hhmm, idxAt, loadDays, mean, median, MIN, pct, rAt, root, tstat, walk } from "./research-common";
 
-const cfg: any = { ...appConfig, ...boxRangeKitConfig };
-const TZ = cfg.timeZone;
-const root = path.resolve(import.meta.dirname, "..");
-const dataDir = path.join(root, "public/data");
 const outDir = path.join(root, "output/research");
 fs.mkdirSync(outDir, { recursive: true });
 
-// ───────────────────────── Load ─────────────────────────
-
-interface Day {
-  date: string;
-  weekday: number;
-  bars: Bar[];
-  out: IndicatorOutput;
-  lv: Record<string, number>; // key line id → price
-  H: number; // today's box height
-  refH: number; // causal unit: median box height of the previous 10 days
-  vwap: Map<number, number>;
-  period: number; // 0,1,2 = first/middle/last third of the sample
-  T: (hhmm: string) => number;
-}
-
-const index: IndexFile = JSON.parse(fs.readFileSync(path.join(dataDir, "index.json"), "utf8"));
-const dates = index.days
-  .map((d) => d.key)
-  .filter((d) => {
-    const dow = new Date(d + "T12:00:00Z").getUTCDay();
-    return dow >= 1 && dow <= 5;
-  });
-
-const days: Day[] = [];
-const boxHist: number[] = [];
-for (const date of dates) {
-  const file: DayFile = JSON.parse(fs.readFileSync(path.join(dataDir, "days", `${date}.json`), "utf8"));
-  const ctx = buildContext(file, index, cfg, eventsEnd(date, cfg));
-  const out = indicator(ctx, cfg);
-  const H = Number(out.stats.box_height);
-  const lv: Record<string, number> = {};
-  for (const l of out.lines) if (l.key) lv[l.id] = l.price;
-  const vwap = new Map<number, number>();
-  for (const c of out.curves) if (c.id === "dyn_vwap") for (const p of c.points) vwap.set(p.t, p.v);
-  const refH = boxHist.length >= 5 ? median(boxHist.slice(-10)) : NaN;
-  if (H > 0) boxHist.push(H);
-  if (!(H > 0) || !(refH > 0)) continue; // need a box and a warm-up history
-  days.push({
-    date,
-    weekday: new Date(date + "T12:00:00Z").getUTCDay(),
-    bars: ctx.bars,
-    out,
-    lv,
-    H,
-    refH,
-    vwap,
-    period: 0,
-    T: (hhmm) => zoned(date, hhmm, TZ),
-  });
-}
-days.forEach((d, i) => (d.period = Math.min(2, Math.floor((i * 3) / days.length))));
+const days = loadDays();
 const periodNames = [0, 1, 2].map((p) => {
   const ds = days.filter((d) => d.period === p);
   return `${ds[0].date}→${ds[ds.length - 1].date}`;
 });
 console.log(`${days.length} days loaded (${days[0].date} → ${days[days.length - 1].date})`);
-
-// ───────────────────────── Helpers ─────────────────────────
-
-function median(a: number[]) {
-  const s = [...a].sort((x, y) => x - y);
-  const m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
-function mean(a: number[]) {
-  return a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
-}
-function sd(a: number[]) {
-  const m = mean(a);
-  return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(1, a.length - 1));
-}
-function tstat(a: number[]) {
-  return a.length > 2 ? mean(a) / (sd(a) / Math.sqrt(a.length)) : NaN;
-}
-/** First bar index with t >= time. */
-function idxAt(bars: Bar[], t: number) {
-  let lo = 0,
-    hi = bars.length;
-  while (lo < hi) {
-    const m = (lo + hi) >> 1;
-    if (bars[m].t < t) lo = m + 1;
-    else hi = m;
-  }
-  return lo;
-}
-/** Close of the last bar that opens before t. */
-function closeBefore(bars: Bar[], t: number) {
-  const i = idxAt(bars, t) - 1;
-  return i >= 0 ? bars[i].c : NaN;
-}
-const f = (x: number, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : "–");
-const pct = (x: number) => (Number.isFinite(x) ? `${(x * 100).toFixed(0)}%` : "–");
-const MIN = 60000;
-
-/**
- * One pass over the bars after the entry candle, up to (not including) the bar
- * opening at endT. Stop first on every candle. Returns the best excursion in R
- * reached before any stop, whether it was stopped, and the R at the time exit.
- */
-interface Path {
-  mfe: number;
-  stopped: boolean;
-  endR: number;
-}
-function walk(bars: Bar[], i: number, dir: number, entry: number, stop: number, endT: number): Path {
-  const risk = Math.abs(entry - stop);
-  let mfe = 0;
-  let last = entry;
-  for (let k = i + 1; k < bars.length && bars[k].t < endT; k++) {
-    const b = bars[k];
-    if (dir > 0 ? b.l <= stop : b.h >= stop) return { mfe, stopped: true, endR: -1 };
-    mfe = Math.max(mfe, ((dir > 0 ? b.h : b.l) - entry) * dir / risk);
-    last = b.c;
-  }
-  return { mfe, stopped: false, endR: (last - entry) * dir / risk };
-}
-/** R for a fixed target of `rr`, from one walk. Infinity = time exit only. */
-function rAt(p: Path, rr: number) {
-  if (p.mfe >= rr) return rr;
-  return p.stopped ? -1 : p.endR;
-}
 
 interface Stat {
   n: number;
@@ -305,10 +182,6 @@ interface SweepRow {
   Rtime: number;
   opp_R1: number; // same entry and risk, taken the other way
   opp_R2: number;
-}
-
-function hhmm(t: number) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t);
 }
 
 function runSweeps(spec: SweepSpec): { rows: SweepRow[]; accepted: number; attempts: number } {

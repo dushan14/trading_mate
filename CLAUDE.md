@@ -16,6 +16,8 @@ A workspace for analysing Nasdaq-100 trading sessions with the Box Range Kit ind
 | `pine/indicator/box_range_kit/readme_section.md` | An excerpt of that README covering session hours and untaken POIs. |
 | `pine/indicator/box_range_kit/readme_sweep.md` | The old "Session Sweep Strategy" docs for Reclaim and Retest. Its settings-group name is out of date. |
 | `pine/strategy/asia_sweep/` | The example backtest strategy: `asia_sweep.pine` (TradingView) and its translation `asia_sweep.js` + `.json`. |
+| `pine/strategy/opening_drive/` | NY opening drive: direction from the first 2 minutes, entry on the 3rd minute (the 9:31 close), at most one trade per day. A JS module and its JSON, with no `.pine` version. Research and results are in its README (`pnpm drive`). |
+| `pine/strategy/drive_filter/` | The opening-drive filter from the research: line sweeps and failed breaks taken only in the direction of the first 2 minutes. A JS module and its JSON, with no `.pine` version. It rebuilds the indicator's key lines itself (checked equal on all days). Results are in its README. |
 | `app.config.json` | App settings: symbol, time zones, view window, CFD day start, `events`, `export`. Merged with the indicator's `config.json` into one `cfg` at load. |
 | `docs/PLAN.md` | The roadmap for the viewer (data, line parity, signals, runtime indicators, screenshots). |
 | `README.md` | The viewer's docs (setup, usage, intentional differences from the Pine script). |
@@ -31,6 +33,9 @@ A workspace for analysing Nasdaq-100 trading sessions with the Box Range Kit ind
   - `pnpm dev`: opens the viewer.
   - `pnpm events`: writes `output/levels.csv` and `output/events.csv`. Add `--indicator x.js [--config x.json]` to include loaded indicators.
   - `pnpm research`: hypothesis tests in R with controls (placebo lines, opposite-direction trades, 3-period stability), written to `output/research/report.md` + CSVs (`scripts/research.ts`, ~2 s). Findings so far: `docs/RESEARCH.md`.
+  - `pnpm discover`: builds rules from setups × conditions (all known at entry) on TRAIN (first 60% of days), checks how many pass by luck with random-direction runs, then scores the passes once on TEST (`scripts/discover.ts`, ~8 s). Shares `scripts/research-common.ts` with `pnpm research`. New conditions must use only what's known at the entry candle (an earlier version leaked the full London range into London-session trades).
+  - `pnpm backtest <strategy.js> [--config x.json] [--split D] [from] [to]`: runs a strategy module with the viewer's fill engine and prints R stats; trades go to `output/backtest_trades.csv` (`scripts/backtest.ts`).
+  - `pnpm drive`: research for the opening-drive strategy. It runs a grid of stop × target × exit × filter through the module and the fill engine, splits research/test at 2026-03-02 and adds a luck check (`scripts/drive-research.ts`, about 40 s). Output goes to `output/research/drive.md`.
   - `pnpm sample`: makes made-up data for testing.
   - `pnpm icons`: rebuilds the favicon and app icons (`public/icons/`, used by `index.html` and `public/manifest.webmanifest`) from `public/logo.png`.
 - **Pages / URLs:** `/chart/#YYYY-MM-DD`, `/backtests` (saved runs), `/journal` (placeholder); `showPage` in `src/main.ts`. Fetch app files with absolute URLs (`/data/…`, `/api/…`): relative ones break under `/chart/`.

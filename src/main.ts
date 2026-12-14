@@ -629,7 +629,7 @@ document.addEventListener("click", () => setRangePop(false));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") setRangePop(false);
   const el = e.target as HTMLElement;
-  if ((el.tagName === "INPUT" && (el as HTMLInputElement).type !== "checkbox") || el.tagName === "TEXTAREA") return;
+  if ((el.tagName === "INPUT" && (el as HTMLInputElement).type !== "checkbox") || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return;
   if (page !== "chart") return;
   if (e.key === "ArrowLeft") step(-1);
   else if (e.key === "ArrowRight") step(1);

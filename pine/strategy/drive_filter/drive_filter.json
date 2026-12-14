@@ -1,0 +1,17 @@
+{
+  "rr": 5,
+  "sweep": true,
+  "failedBreak": true,
+  "unitFactor": 0.27,
+  "minPierce": 0.05,
+  "stopBuffer": 0.05,
+  "minRisk": 0.1,
+  "reclaimWithinMin": 30,
+  "breakBy": 0.1,
+  "awayBy": 0.2,
+  "retestWithin": 0.05,
+  "retestStop": 0.15,
+  "retestWindowMin": 60,
+  "lastEntry": "15:00",
+  "exit": "16:00"
+}

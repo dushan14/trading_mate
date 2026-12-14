@@ -10,6 +10,9 @@
     "sync": "tsx scripts/sync.ts",
     "events": "tsx scripts/events.ts",
     "research": "tsx scripts/research.ts",
+    "discover": "tsx scripts/discover.ts",
+    "backtest": "tsx scripts/backtest.ts",
+    "drive": "tsx scripts/drive-research.ts",
     "download": "bash scripts/download.sh",
     "icons": "tsx scripts/icons.ts"
   },

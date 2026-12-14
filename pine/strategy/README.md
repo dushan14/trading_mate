@@ -52,3 +52,11 @@ Every run is saved in IndexedDB and listed in the bottom panel's **Backtests** t
 ## Example
 
 Each strategy has its own folder here, next to its `.pine` file. `asia_sweep/asia_sweep.js` (+ `.json`): a sweep of the Asia high or low with a 1:2 risk-to-reward. `asia_sweep/asia_sweep.pine` is the same strategy for TradingView's Strategy Tester. Its header lists the known differences from the viewer (TradingView's intrabar path guess and its data feed).
+
+`opening_drive/` is the NY opening drive: the first 2 minutes give the direction, the trade enters at the 9:31 close, and there's at most one trade per day. Its README has the research (`pnpm drive`).
+
+`drive_filter/` holds the opening-drive filter from the research (`docs/RESEARCH.md`): line sweeps and failed breaks taken only in the direction of the first 2 minutes. It rebuilds the Box Range Kit's key lines itself, because a strategy only receives candles. Its README has the rules and results.
+
+## From the terminal
+
+`pnpm backtest <strategy.js> [--config x.json] [--split YYYY-MM-DD] [from] [to]` runs a strategy with the same fill engine (`lib/strategy.ts`) and prints results in R: win rate, average R with t, profit factor, maximum drawdown and the longest losing run. `--split` reports the days before and from a date separately. Every trade is written to `output/backtest_trades.csv`.

@@ -268,6 +268,14 @@ export class StrategyUI {
     else this.refresh();
   }
 
+  /** Forgets a loaded strategy (IndexedDB record and list); the file on disk is not touched. */
+  private async removeStrategy(lp: LoadedPlugin) {
+    await deleteRecord(lp.rec.id);
+    this.strategies = this.strategies.filter((x) => x !== lp);
+    if (this.last.strategyId === lp.rec.id) this.last.strategyId = undefined;
+    this.renderPanel();
+  }
+
   /** Opens the file picker for a strategy (.js + optional .json). Returns load errors, if any. */
   private async loadStrategy(): Promise<string> {
     const added = await pickNew("strategy");
@@ -321,8 +329,7 @@ export class StrategyUI {
             else if (act === "noconfig") await clearConfig(lp);
             else if (act === "remove") {
               if (!confirm(`Remove ${name}? The file on disk is not touched.`)) return;
-              await deleteRecord(lp.rec.id);
-              this.strategies = this.strategies.filter((x) => x !== lp);
+              await this.removeStrategy(lp);
             }
             this.renderPanel();
           })
@@ -602,7 +609,19 @@ export class StrategyUI {
     this.equity = null;
   }
 
-  private showForm(error = "") {
+  /** What the open form shows now, so a re-render (an error, a newly loaded strategy) keeps it. */
+  private formNow(): Partial<typeof this.last> {
+    const v = (id: string) => this.modal.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)?.value;
+    if (!v("btStrategy")) return {};
+    const num = (s?: string) => (s && Number.isFinite(parseFloat(s)) ? parseFloat(s) : undefined);
+    return { strategyId: v("btStrategy"), from: v("btFrom"), to: v("btTo"), capital: num(v("btCapital")), risk: num(v("btRisk")) };
+  }
+
+  /** `prefer`: a strategy id to select (e.g. one just loaded). Otherwise the form keeps what it shows. */
+  private showForm(error = "", prefer?: string) {
+    // A re-render keeps the inputs on screen; a fresh open starts from the last run's.
+    const now = this.back.hidden ? {} : this.formNow();
+    const last = { ...this.last, ...Object.fromEntries(Object.entries(now).filter(([, x]) => x !== undefined && x !== "")) };
     this.equity?.remove();
     this.equity = null;
     const dates = this.d.dates();
@@ -610,19 +629,20 @@ export class StrategyUI {
     const ts = this.d.trading();
     const first = dates[0] ?? "";
     const lastD = dates[dates.length - 1] ?? "";
-    const from = this.last.from && this.last.from >= first ? this.last.from : dates[Math.max(0, dates.length - 60)] ?? "";
-    const to = this.last.to && this.last.to <= lastD ? this.last.to : lastD;
-    const pick = this.last.strategyId && ready.some((s) => s.rec.id === this.last.strategyId) ? this.last.strategyId : ready[0]?.rec.id;
+    const from = last.from && last.from >= first ? last.from : dates[Math.max(0, dates.length - 60)] ?? "";
+    const to = last.to && last.to <= lastD ? last.to : lastD;
+    const has = (id?: string) => !!id && ready.some((s) => s.rec.id === id);
+    const pick = has(prefer) ? prefer : has(last.strategyId) ? last.strategyId : ready[0]?.rec.id;
     this.modal.innerHTML = `
       <div class="modal-head"><span>Run strategy backtest</span><button class="icon" data-act="close" title="Close (Esc)">${CLOSE_ICON}</button></div>
       ${
         ready.length
           ? `<div class="bt-form">
-        <label class="span2">Strategy<select id="btStrategy">${ready.map((s) => `<option value="${esc(s.rec.id)}" ${s.rec.id === pick ? "selected" : ""}>${esc(s.mod!.name)} (${esc(s.rec.fileName)})</option>`).join("")}</select></label>
+        <label class="span2">Strategy<span class="bt-strat-row"><select id="btStrategy">${ready.map((s) => `<option value="${esc(s.rec.id)}" ${s.rec.id === pick ? "selected" : ""}>${esc(s.mod!.name)} (${esc(s.rec.fileName)}${s.rec.configName ? ` + ${esc(s.rec.configName)}` : ""})</option>`).join("")}</select><button type="button" class="icon sm txt" data-act="remove" title="Remove the selected strategy (the file on disk is not touched)">Remove</button><button type="button" class="icon sm txt" data-act="load" title="Load a strategy .js file (with its .json settings)">Load new…</button></span></label>
         <label>From<input type="date" id="btFrom" min="${first}" max="${lastD}" value="${from}"></label>
         <label>To<input type="date" id="btTo" min="${first}" max="${lastD}" value="${to}"></label>
-        <label>Capital per deposit (USD)<input type="number" id="btCapital" min="1" step="10" value="${this.last.capital ?? ts.capital}"></label>
-        <label>Risk per trade (USD)<input type="number" id="btRisk" min="0.01" step="1" value="${this.last.risk ?? 20}"></label>
+        <label>Capital per deposit (USD)<input type="number" id="btCapital" min="1" step="10" value="${last.capital ?? ts.capital}"></label>
+        <label>Risk per trade (USD)<input type="number" id="btRisk" min="0.01" step="1" value="${last.risk ?? 20}"></label>
       </div>
       <p class="hint">The account starts with one deposit of the capital. When the balance can't cover the next trade's risk, another deposit of the same amount is added; winnings stay in the account. The results show the total deposited.</p>
       <p class="hint">Size = risk ÷ (stop distance × $${ts.pointValue}/point), so a full stop loses exactly the risk. $/point ${ts.pointValue} and leverage 1:${ts.leverage} come from Settings → Trading. Entries fill at the signal candle's close; a candle that hits stop and target counts as the stop; one position at a time.</p>
@@ -636,9 +656,22 @@ export class StrategyUI {
       }`;
     this.modal.querySelector("[data-act=close]")!.addEventListener("click", () => this.close());
     this.modal.querySelector("[data-act=run]")?.addEventListener("click", () => this.startRun());
-    this.modal.querySelector("[data-act=load]")?.addEventListener("click", async () => {
+    this.modal.querySelector("[data-act=remove]")?.addEventListener("click", async () => {
+      const lp = this.strategies.find((x) => x.rec.id === this.formNow().strategyId);
+      if (!lp || !confirm(`Remove ${lp.mod?.name ?? lp.rec.fileName}? The file on disk is not touched.`)) return;
       try {
-        this.showForm(await this.loadStrategy());
+        await this.removeStrategy(lp);
+        this.showForm();
+      } catch (e) {
+        this.showForm(errText(e));
+      }
+    });
+    this.modal.querySelector("[data-act=load]")?.addEventListener("click", async () => {
+      const before = new Set(this.strategies.map((s) => s.rec.id));
+      try {
+        const err = await this.loadStrategy();
+        // Select the strategy just loaded.
+        this.showForm(err, this.strategies.find((s) => !before.has(s.rec.id))?.rec.id);
       } catch (e) {
         this.showForm(errText(e));
       }
