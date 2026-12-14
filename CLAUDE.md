@@ -25,11 +25,12 @@ A workspace for analysing Nasdaq-100 trading sessions with the Box Range Kit ind
 
 - **Stack:** Vite 8, TypeScript, TradingView Lightweight Charts v5 and tsx, managed with **pnpm** (`packageManager` in package.json; build approvals in `pnpm-workspace.yaml`). Node 24.18.0 is pinned in `devEngines.runtime` and downloaded by pnpm into `node_modules/.bin/node`, so run tools via `pnpm <script>` / `pnpm exec`. Don't call `node` or `npx` directly: Dushan's shell has no Node on the PATH. There's no server and no database; the only back end is the Sync endpoint in `vite.config.ts`, which exists under `pnpm dev` only.
 - **Commands:** run these from the project root. `pnpm download` is slow and fetches data, so ask Dushan to run it in their own Terminal.
-  - `pnpm sync`: what the left nav's **Sync** button runs (`scripts/sync.ts`, via a dev-server endpoint in `vite.config.ts`). Downloads UTC days into `data/raw/sync/` with `dukascopy-node`, moving a per-PC cursor in `data/sync.json` (git-ignored), then rebuilds the days. `--older D`, `--start D`, `--status`. It fetches data, so ask Dushan before running it.
+  - `pnpm sync`: what the left nav's **Sync** button runs (`scripts/sync.ts`, via a dev-server endpoint in `vite.config.ts`). Downloads UTC days into `data/raw/sync/` with `dukascopy-node`, moving a per-PC cursor in `data/sync.json` (git-ignored), then rebuilds the days (one click on the button does both). `--older D`, `--start D`, `--status`. It fetches data, so ask Dushan before running it.
   - `pnpm download`: a one-off bulk download (about 2 years) into `data/raw`.
   - `pnpm days`: splits the raw data into `public/data/days/*.json` plus `index.json` (`scripts/prepare-days.ts`).
   - `pnpm dev`: opens the viewer.
   - `pnpm events`: writes `output/levels.csv` and `output/events.csv`. Add `--indicator x.js [--config x.json]` to include loaded indicators.
+  - `pnpm research`: hypothesis tests in R with controls (placebo lines, opposite-direction trades, 3-period stability), written to `output/research/report.md` + CSVs (`scripts/research.ts`, ~2 s). Findings so far: `docs/RESEARCH.md`.
   - `pnpm sample`: makes made-up data for testing.
   - `pnpm icons`: rebuilds the favicon and app icons (`public/icons/`, used by `index.html` and `public/manifest.webmanifest`) from `public/logo.png`.
 - **Pages / URLs:** `/chart/#YYYY-MM-DD`, `/backtests` (saved runs), `/journal` (placeholder); `showPage` in `src/main.ts`. Fetch app files with absolute URLs (`/data/…`, `/api/…`): relative ones break under `/chart/`.

@@ -44,12 +44,16 @@ strategyReversal = input.bool(false, "Line Reversal · Signals Only", group=GSTR
 string GH = "━━ 02 · BOX HIGH & LOW ━━"
 
 showHigh = input.bool(true, "High", group=GH, inline="h", display=display.none)
-highColor = input.color(color.rgb(170, 100, 230), "Color", group=GH, inline="h", display=display.none)
+highColor = input.color(color.rgb(142, 68, 173), "Color", group=GH, inline="h", display=display.none)
 showLow = input.bool(true, "Low", group=GH, inline="l", display=display.none)
-lowColor = input.color(color.rgb(170, 100, 230), "Color", group=GH, inline="l", display=display.none)
+lowColor = input.color(color.rgb(142, 68, 173), "Color", group=GH, inline="l", display=display.none)
 
 hlWidth = input.int(3, "Thickness", minval=1, maxval=5, group=GH, display=display.none)
-hlStyle = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=GH, display=display.none)
+// Every high / low / middle line (box, sessions, PDH/PDL, PWH/PWL) uses these,
+// the same as the viewer's config.json → styles.
+highStyle = input.string("Solid", "High Line Style", options=["Solid","Dashed","Dotted"], group=GH, display=display.none)
+lowStyle = input.string("Dashed", "Low Line Style", options=["Solid","Dashed","Dotted"], group=GH, display=display.none)
+midStyle = input.string("Dotted", "Middle Line Style", options=["Solid","Dashed","Dotted"], group=GH, display=display.none)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // DAY SEPARATION LINE
@@ -69,11 +73,11 @@ string GB = "━━ 04 · BOX APPEARANCE ━━"
 showWeekday = input.bool(true, "Show Weekday and Date Above Box", group=GB, display=display.none)
 showVisibleDates = input.bool(true, "Show Visible Date Range (Top Right)", group=GB, display=display.none)
 showBG = input.bool(true, "Show Background", group=GB, display=display.none)
-bgColor = input.color(color.new(color.purple, 85), "Background", group=GB, display=display.none)
+bgColor = input.color(color.new(color.rgb(142, 68, 173), 88), "Background", group=GB, display=display.none)
 
 showStart = input.bool(true, "Start Border", group=GB, display=display.none)
 showEnd = input.bool(true, "End Border", group=GB, display=display.none)
-borderColor = input.color(color.new(color.gray, 60), "Border Color", group=GB, display=display.none)
+borderColor = input.color(color.new(color.rgb(120, 120, 120), 50), "Border Color", group=GB, display=display.none)
 borderWidth = input.int(1, "Border Thickness", minval=1, maxval=5, group=GB, display=display.none)
 borderStyle = input.string("Solid", "Border Style", options=["Solid","Dashed","Dotted"], group=GB, display=display.none)
 
@@ -83,14 +87,14 @@ borderStyle = input.string("Solid", "Border Style", options=["Solid","Dashed","D
 string GF = "━━ 05 · BOX LEVEL STRIPS ━━"
 showPercentageBands = input.bool(true, "Show Box Level Strips", group=GF, display=display.none)
 showPercentageEdges = input.bool(false, "Show Level Center Lines", group=GF, display=display.none)
-percentageBandTransparency = input.int(80, "Strip Transparency", minval=0, maxval=100, group=GF, display=display.none)
+percentageBandTransparency = input.int(72, "Strip Transparency", minval=0, maxval=100, group=GF, display=display.none)
 boxStripPercent = input.float(2.2, "Strip Height (% of Box Range)", minval=0.0, maxval=100.0, step=0.1, group=GF, display=display.none)
 
 string G1 = "━━ 06 · LEVEL 1 — 38.3% ━━"
 
 showP1 = input.bool(true, "Show", group=G1, display=display.none)
 pct1 = input.float(38.3, "Percentage", minval=0, maxval=100, step=0.1, group=G1, display=display.none)
-col1 = input.color(color.rgb(200, 160, 235), "Color", group=G1, display=display.none)
+col1 = input.color(color.rgb(186, 140, 230), "Color", group=G1, display=display.none)
 wid1 = input.int(2, "Thickness", minval=1, maxval=5, group=G1, display=display.none)
 sty1 = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=G1, display=display.none)
 
@@ -101,7 +105,7 @@ string G2 = "━━ 07 · LEVEL 2 — 50% ━━"
 
 showP2 = input.bool(true, "Show", group=G2, display=display.none)
 pct2 = input.float(50.0, "Percentage", minval=0, maxval=100, step=0.1, group=G2, display=display.none)
-col2 = input.color(color.rgb(100, 35, 160), "Color", group=G2, display=display.none)
+col2 = input.color(color.rgb(186, 140, 230), "Color", group=G2, display=display.none)
 wid2 = input.int(3, "Thickness", minval=1, maxval=5, group=G2, display=display.none)
 sty2 = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=G2, display=display.none)
 
@@ -112,7 +116,7 @@ string G3 = "━━ 08 · LEVEL 3 — 61.8% ━━"
 
 showP3 = input.bool(true, "Show", group=G3, display=display.none)
 pct3 = input.float(61.8, "Percentage", minval=0, maxval=100, step=0.1, group=G3, display=display.none)
-col3 = input.color(color.rgb(200, 160, 235), "Color", group=G3, display=display.none)
+col3 = input.color(color.rgb(186, 140, 230), "Color", group=G3, display=display.none)
 wid3 = input.int(2, "Thickness", minval=1, maxval=5, group=G3, display=display.none)
 sty3 = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=G3, display=display.none)
 
@@ -122,14 +126,14 @@ sty3 = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group
 string G4 = "━━ 09 · LEVEL 4 — 23.6% ━━"
 showP4 = input.bool(true, "Show", group=G4, display=display.none)
 pct4 = input.float(23.6, "Percentage", minval=0, maxval=100, step=0.1, group=G4, display=display.none)
-col4 = input.color(color.rgb(200, 160, 235), "Color", group=G4, display=display.none)
+col4 = input.color(color.rgb(186, 140, 230), "Color", group=G4, display=display.none)
 wid4 = input.int(2, "Thickness", minval=1, maxval=5, group=G4, display=display.none)
 sty4 = input.string("Solid", "Style", options=["Solid", "Dashed", "Dotted"], group=G4, display=display.none)
 
 string G5 = "━━ 10 · LEVEL 5 — 78.6% ━━"
 showP5 = input.bool(true, "Show", group=G5, display=display.none)
 pct5 = input.float(78.6, "Percentage", minval=0, maxval=100, step=0.1, group=G5, display=display.none)
-col5 = input.color(color.rgb(200, 160, 235), "Color", group=G5, display=display.none)
+col5 = input.color(color.rgb(186, 140, 230), "Color", group=G5, display=display.none)
 wid5 = input.int(2, "Thickness", minval=1, maxval=5, group=G5, display=display.none)
 sty5 = input.string("Solid", "Style", options=["Solid", "Dashed", "Dotted"], group=G5, display=display.none)
 
@@ -141,29 +145,32 @@ string GV = "━━ 11 · VWAP ━━"
 showVWAP = input.bool(true, "Show Horizontal Box VWAP", group=GV, display=display.none)
 showDynamicVWAP = input.bool(true, "Show Dynamic VWAP", group=GV, display=display.none)
 vwapSource = input.source(hlc3, "Source", group=GV, display=display.none)
-vwapColor = input.color(color.orange, "Color", group=GV, display=display.none)
-vwapWidth = input.int(3, "Thickness", minval=1, maxval=5, group=GV, display=display.none)
+vwapColor = input.color(color.rgb(243, 156, 18), "Color", group=GV, display=display.none)
+vwapWidth = input.int(2, "Thickness", minval=1, maxval=5, group=GV, display=display.none)
 vwapStyle = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=GV, display=display.none)
+dynVwapColor = input.color(color.new(color.rgb(243, 156, 18), 30), "Dynamic VWAP Color", group=GV, display=display.none)
+dynVwapWidth = input.int(1, "Dynamic VWAP Thickness", minval=1, maxval=5, group=GV, display=display.none)
+dynVwapStyle = input.string("Dashed", "Dynamic VWAP Style", options=["Solid","Dashed","Dotted"], group=GV, display=display.none)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // EMA LINES DISPLAYED FROM BOX START
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 string GE = "━━ 12 · EMA LINES ━━"
 showEMA9 = input.bool(true, "Show 9 EMA", group=GE, display=display.none)
-ema9Color = input.color(color.red, "9 EMA Color", group=GE, inline="ema9", display=display.none)
-ema9Width = input.int(2, "Thickness", minval=1, maxval=5, group=GE, inline="ema9", display=display.none)
+ema9Color = input.color(color.rgb(85, 85, 85), "9 EMA Color", group=GE, inline="ema9", display=display.none)
+ema9Width = input.int(1, "Thickness", minval=1, maxval=5, group=GE, inline="ema9", display=display.none)
 showEMA21 = input.bool(true, "Show 21 EMA", group=GE, display=display.none)
-ema21Color = input.color(color.green, "21 EMA Color", group=GE, inline="ema21", display=display.none)
-ema21Width = input.int(2, "Thickness", minval=1, maxval=5, group=GE, inline="ema21", display=display.none)
+ema21Color = input.color(color.rgb(168, 168, 168), "21 EMA Color", group=GE, inline="ema21", display=display.none)
+ema21Width = input.int(1, "Thickness", minval=1, maxval=5, group=GE, inline="ema21", display=display.none)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-// VOLUME PROFILE POC — BLUE SOLID
+// VOLUME PROFILE POC — CYAN SOLID
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 string GP = "━━ 13 · VOLUME PROFILE POC ━━"
 
 showPOC = input.bool(true, "Show POC", group=GP, display=display.none)
-pocColor = input.color(color.blue, "Color", group=GP, display=display.none)
-pocWidth = input.int(3, "Thickness", minval=1, maxval=5, group=GP, display=display.none)
+pocColor = input.color(color.rgb(0, 172, 193), "Color", group=GP, display=display.none)
+pocWidth = input.int(2, "Thickness", minval=1, maxval=5, group=GP, display=display.none)
 pocStyle = input.string("Solid", "Style", options=["Solid","Dashed","Dotted"], group=GP, display=display.none)
 
 rowLayout = input.string("Number of Rows", "Rows Layout", options=["Number of Rows","Ticks Per Row"], group=GP, display=display.none)
@@ -178,11 +185,12 @@ showDailyLevels = input.bool(true, "Show Previous Daily Levels", group=GK, displ
 showOlderDaily = input.bool(true, "Show PDH / PDL -1 to -3", group=GK, display=display.none)
 showHistoricalKeyLevels = input.bool(true, "Show Levels on Past Days", group=GK, display=display.none)
 showWeeklyLevels = input.bool(true, "Show Previous Weekly Levels", group=GK, display=display.none)
-dailyColor = input.color(color.black, "Previous Day Color", group=GK, display=display.none)
+dailyColor = input.color(color.rgb(33, 33, 33), "Previous Day Color", group=GK, display=display.none)
 dailyWidth = input.int(2, "Previous Day Thickness", minval=1, maxval=5, group=GK, display=display.none)
-weeklyColor = input.color(color.blue, "Previous Week Color", group=GK, display=display.none)
+weeklyColor = input.color(color.rgb(141, 110, 99), "Previous Week Color", group=GK, display=display.none)
 weeklyWidth = input.int(2, "Previous Week Thickness", minval=1, maxval=5, group=GK, display=display.none)
 keyWidth = input.int(1, "Older Daily Level Thickness", minval=1, maxval=5, group=GK, display=display.none)
+olderDailyColor = input.color(color.rgb(138, 138, 138), "Older Daily Level Color", group=GK, display=display.none)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // CANDLE PREVIEWS
@@ -208,19 +216,20 @@ string GEX = "━━ 16 · SESSION LINE SETTINGS ━━"
 string GEXA = "━━ 17 · ASIAN SESSION ━━"
 string GEXL = "━━ 18 · LONDON SESSION ━━"
 string GEXN = "━━ 19 · NEW YORK SESSION ━━"
-exchangeLineWidth = input.int(3, "Line Thickness", minval=1, maxval=5, group=GEX, display=display.none)
+exchangeLineWidth = input.int(2, "Line Thickness", minval=1, maxval=5, group=GEX, display=display.none)
 showSessionHistory = input.bool(true, "Show Previous Session Lines", group=GEX, display=display.none)
 showTokyoSession = input.bool(true, "Show Asian High / Low", group=GEXA, display=display.none)
+showTokyoMiddle = input.bool(true, "Show Asian Middle", group=GEXA, display=display.none)
 showLondonSession = input.bool(true, "Show London High / Low", group=GEXL, display=display.none)
 showNewYorkSession = input.bool(false, "Show New York High / Low", group=GEXN, display=display.none)
-tokyoSessionColor = input.color(color.rgb(255, 182, 193), "Asian Line Color", group=GEXA, display=display.none)
-londonSessionColor = input.color(color.rgb(128, 203, 196), "London Line Color", group=GEXL, display=display.none)
+tokyoSessionColor = input.color(color.rgb(233, 30, 99), "Asian Line Color", group=GEXA, display=display.none)
+londonSessionColor = input.color(color.rgb(0, 150, 136), "London Line Color", group=GEXL, display=display.none)
 newYorkSessionColor = input.color(color.rgb(135, 206, 250), "New York Line Color", group=GEXN, display=display.none)
 showAsianBackground = input.bool(true, "Show Asian Range Background", group=GEXA, display=display.none)
 showLondonBackground = input.bool(true, "Show London Range Background", group=GEXL, display=display.none)
 showNewYorkBackground = input.bool(false, "Show New York Range Background", group=GEXN, display=display.none)
-asianBackground = input.color(color.new(color.rgb(255, 182, 193), 90), "Asian Background", group=GEXA, display=display.none)
-londonBackground = input.color(color.new(color.teal, 90), "London Background", group=GEXL, display=display.none)
+asianBackground = input.color(color.new(color.rgb(233, 30, 99), 94), "Asian Background", group=GEXA, display=display.none)
+londonBackground = input.color(color.new(color.rgb(0, 150, 136), 93), "London Background", group=GEXL, display=display.none)
 newYorkBackground = input.color(color.new(color.rgb(135, 206, 250), 90), "New York Background", group=GEXN, display=display.none)
 // Session hours in New York time. An end earlier than the start runs overnight.
 asiaHours = input.session("2000-0200", "Asian Hours (NY Time)", group=GEXA, display=display.none)
@@ -584,12 +593,12 @@ if newBox
     if showHigh
         hLine := makeLine(
              sessionStart, boxHigh, lineEnd,
-             highColor, hlWidth, hlStyle)
+             highColor, hlWidth, highStyle)
 
     if showLow
         lLine := makeLine(
              sessionStart, boxLow, lineEnd,
-             lowColor, hlWidth, hlStyle)
+             lowColor, hlWidth, lowStyle)
 
     // VERTICAL BORDERS
     if showStart
@@ -668,31 +677,25 @@ if newBox
     if showVWAP
         vwLine := makeLine(
              sessionStart, na, lineEnd,
-             showPercentageEdges ? vwapColor : color.new(vwapColor, 100), vwapWidth, vwapStyle)
+             vwapColor, vwapWidth, vwapStyle)
 
     // VOLUME PROFILE POC LINE
     if showPOC
         pocLine := makeLine(
              sessionStart, na, lineEnd,
-             showPercentageEdges ? pocColor : color.new(pocColor, 100), pocWidth, pocStyle)
+             pocColor, pocWidth, pocStyle)
 
-    // Create strips around both directions, the box VWAP, and the POC.
+    // One strip around every level and its mirror (the box VWAP and POC are plain lines).
     addBoxStrip(p1Line, col1, sessionStart, lineEnd)
     addBoxStrip(p1Mirror, col1, sessionStart, lineEnd)
     addBoxStrip(p2Line, col2, sessionStart, lineEnd)
     addBoxStrip(p2Mirror, col2, sessionStart, lineEnd)
     addBoxStrip(p3Line, col3, sessionStart, lineEnd)
     addBoxStrip(p3Mirror, col3, sessionStart, lineEnd)
-    addBoxStrip(vwLine, vwapColor, sessionStart, lineEnd)
-    addBoxStrip(pocLine, pocColor, sessionStart, lineEnd)
-
-    // The 23.6% and 78.6% bands already have two directional edges:
-    // 21.4%–23.6% and 76.4%–78.6% of the box range.
-    if showPercentageBands
-        if not na(p4Line) and not na(p5Mirror)
-            linefill.new(p4Line, p5Mirror, color.new(col4, percentageBandTransparency))
-        if not na(p5Line) and not na(p4Mirror)
-            linefill.new(p5Line, p4Mirror, color.new(col5, percentageBandTransparency))
+    addBoxStrip(p4Line, col4, sessionStart, lineEnd)
+    addBoxStrip(p4Mirror, col4, sessionStart, lineEnd)
+    addBoxStrip(p5Line, col5, sessionStart, lineEnd)
+    addBoxStrip(p5Mirror, col5, sessionStart, lineEnd)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // UPDATE VALUES WITHIN BOX
@@ -858,7 +861,7 @@ if showDynamicVWAP and not na(dynamicStart) and time >= dynamicStart and time < 
         array.push(dynamicPoints, chart.point.from_time(math.min(time_close, dynamicEnd), dynamicValue))
         if not na(dynamicVWAPLine)
             polyline.delete(dynamicVWAPLine)
-        dynamicVWAPLine := polyline.new(dynamicPoints, xloc=xloc.bar_time, line_color=color.new(vwapColor, 50), line_style=getStyle(vwapStyle), line_width=vwapWidth)
+        dynamicVWAPLine := polyline.new(dynamicPoints, xloc=xloc.bar_time, line_color=dynVwapColor, line_style=getStyle(dynVwapStyle), line_width=dynVwapWidth)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // EMA LINES FROM BOX START TO THE LEVEL END
@@ -876,14 +879,14 @@ if emaWindow
         array.push(ema9Points, chart.point.from_time(pointTime, ema9))
         if not na(ema9Line)
             polyline.delete(ema9Line)
-        ema9Line := polyline.new(ema9Points, xloc=xloc.bar_time, line_color=color.new(ema9Color, 50), line_width=ema9Width)
+        ema9Line := polyline.new(ema9Points, xloc=xloc.bar_time, line_color=ema9Color, line_width=ema9Width)
     if showEMA21 and not na(ema21)
         if array.size(ema21Points) == 0
             array.push(ema21Points, chart.point.from_time(dynamicStart, ema21))
         array.push(ema21Points, chart.point.from_time(pointTime, ema21))
         if not na(ema21Line)
             polyline.delete(ema21Line)
-        ema21Line := polyline.new(ema21Points, xloc=xloc.bar_time, line_color=color.new(ema21Color, 50), line_width=ema21Width)
+        ema21Line := polyline.new(ema21Points, xloc=xloc.bar_time, line_color=ema21Color, line_width=ema21Width)
 
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // PREVIOUS DAILY AND WEEKLY KEY LEVELS
@@ -1189,10 +1192,10 @@ if barstate.isconfirmed and effectiveCount > 0
 var array<line> exchangeLines = array.new_line()
 var array<label> exchangeLabels = array.new_label()
 
-drawExchangeLevel(float price, int startTime, string name, color levelColor, int offset, bool createLine) =>
+drawExchangeLevel(float price, int startTime, string name, color levelColor, int offset, bool createLine, string levelStyle) =>
     if not na(price) and not na(startTime)
         if createLine
-            line level = line.new(startTime, price, startTime + 1, price, xloc=xloc.bar_time, extend=extend.right, color=levelColor, width=exchangeLineWidth, style=line.style_solid)
+            line level = line.new(startTime, price, startTime + 1, price, xloc=xloc.bar_time, extend=extend.right, color=levelColor, width=exchangeLineWidth, style=getStyle(levelStyle))
             array.push(exchangeLines, level)
         label caption = label.new(bar_index + offset, price, name, xloc=xloc.bar_index, style=label.style_label_up, color=color.new(levelColor, 100), textcolor=levelColor, size=size.small)
         array.push(exchangeLabels, caption)
@@ -1242,10 +1245,13 @@ if barstate.islast
                 color levelColor = kind == 0 ? tokyoSessionColor : kind == 1 ? londonSessionColor : newYorkSessionColor
                 int lineEndTime = na(endTime) ? startTime + 1 : endTime
                 string extension = na(endTime) ? extend.right : extend.none
-                line hi = line.new(startTime, array.get(historicalHighs, i), lineEndTime, array.get(historicalHighs, i), xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth)
-                line lo = line.new(startTime, array.get(historicalLows, i), lineEndTime, array.get(historicalLows, i), xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth)
+                line hi = line.new(startTime, array.get(historicalHighs, i), lineEndTime, array.get(historicalHighs, i), xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth, style=getStyle(highStyle))
+                line lo = line.new(startTime, array.get(historicalLows, i), lineEndTime, array.get(historicalLows, i), xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth, style=getStyle(lowStyle))
                 array.push(exchangeLines, hi)
                 array.push(exchangeLines, lo)
+                if kind == 0 and showTokyoMiddle
+                    float asiaMid = (array.get(historicalHighs, i) + array.get(historicalLows, i)) / 2
+                    array.push(exchangeLines, line.new(startTime, asiaMid, lineEndTime, asiaMid, xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth, style=getStyle(midStyle)))
                 if not na(endTime)
                     string sessionName = kind == 0 ? "Asian" : kind == 1 ? "London" : "New York"
                     int labelTime = startTime + 60000
@@ -1253,7 +1259,7 @@ if barstate.islast
                     label lowLabel = label.new(labelTime, array.get(historicalLows, i), sessionName + " L", xloc=xloc.bar_time, style=label.style_label_up, color=color.new(levelColor, 100), textcolor=levelColor, size=size.small)
                     array.push(exchangeLabels, highLabel)
                     array.push(exchangeLabels, lowLabel)
-                rendered += 2
+                rendered += kind == 0 and showTokyoMiddle ? 3 : 2
             if kind == 0
                 nextAsian := startTime
             else if kind == 1
@@ -1261,14 +1267,16 @@ if barstate.islast
             else
                 nextNewYork := startTime
     if showTokyoSession
-        drawExchangeLevel(tokyoHigh, tokyoStart, "Asian H", tokyoSessionColor, 1, not showSessionHistory)
-        drawExchangeLevel(tokyoLow, tokyoStart, "Asian L", tokyoSessionColor, 1, not showSessionHistory)
+        drawExchangeLevel(tokyoHigh, tokyoStart, "Asian H", tokyoSessionColor, 1, not showSessionHistory, highStyle)
+        drawExchangeLevel(tokyoLow, tokyoStart, "Asian L", tokyoSessionColor, 1, not showSessionHistory, lowStyle)
+        if showTokyoMiddle and not na(tokyoHigh) and not na(tokyoLow)
+            drawExchangeLevel((tokyoHigh + tokyoLow) / 2, tokyoStart, "Asian M", tokyoSessionColor, 1, not showSessionHistory, midStyle)
     if showLondonSession
-        drawExchangeLevel(londonHigh, londonStart, "London H", londonSessionColor, 10, not showSessionHistory)
-        drawExchangeLevel(londonLow, londonStart, "London L", londonSessionColor, 10, not showSessionHistory)
+        drawExchangeLevel(londonHigh, londonStart, "London H", londonSessionColor, 10, not showSessionHistory, highStyle)
+        drawExchangeLevel(londonLow, londonStart, "London L", londonSessionColor, 10, not showSessionHistory, lowStyle)
     if showNewYorkSession
-        drawExchangeLevel(newYorkHigh, newYorkStart, "New York H", newYorkSessionColor, 21, not showSessionHistory)
-        drawExchangeLevel(newYorkLow, newYorkStart, "New York L", newYorkSessionColor, 21, not showSessionHistory)
+        drawExchangeLevel(newYorkHigh, newYorkStart, "New York H", newYorkSessionColor, 21, not showSessionHistory, highStyle)
+        drawExchangeLevel(newYorkLow, newYorkStart, "New York L", newYorkSessionColor, 21, not showSessionHistory, lowStyle)
 
 
 // Render visible daily/weekly levels last to keep them within drawing limits.
@@ -1284,33 +1292,33 @@ if barstate.islast
             KeyDay nextDay = array.get(keyDays, i + 1)
             if d.start <= chart.right_visible_bar_time and nextDay.start >= chart.left_visible_bar_time and historicalDrawn < 160
                 if showDailyLevels
-                    addHistoricalKeyLevel(d.dh1, d.start, nextDay.start, "PDH", dailyColor, dailyWidth, line.style_dashed, false)
-                    addHistoricalKeyLevel(d.dl1, d.start, nextDay.start, "PDL", dailyColor, dailyWidth, line.style_dashed, false)
+                    addHistoricalKeyLevel(d.dh1, d.start, nextDay.start, "PDH", dailyColor, dailyWidth, getStyle(highStyle), false)
+                    addHistoricalKeyLevel(d.dl1, d.start, nextDay.start, "PDL", dailyColor, dailyWidth, getStyle(lowStyle), false)
                     if showOlderDaily
-                        addHistoricalKeyLevel(d.dh2, d.start, nextDay.start, "PDH-1", color.new(dailyColor, 25), keyWidth, line.style_dashed, false)
-                        addHistoricalKeyLevel(d.dl2, d.start, nextDay.start, "PDL-1", color.new(dailyColor, 25), keyWidth, line.style_dashed, false)
-                        addHistoricalKeyLevel(d.dh3, d.start, nextDay.start, "PDH-2", color.new(dailyColor, 45), keyWidth, line.style_dashed, false)
-                        addHistoricalKeyLevel(d.dl3, d.start, nextDay.start, "PDL-2", color.new(dailyColor, 45), keyWidth, line.style_dashed, false)
-                        addHistoricalKeyLevel(d.dh4, d.start, nextDay.start, "PDH-3", color.new(dailyColor, 65), keyWidth, line.style_dashed, false)
-                        addHistoricalKeyLevel(d.dl4, d.start, nextDay.start, "PDL-3", color.new(dailyColor, 65), keyWidth, line.style_dashed, false)
+                        addHistoricalKeyLevel(d.dh2, d.start, nextDay.start, "PDH-1", olderDailyColor, keyWidth, getStyle(highStyle), false)
+                        addHistoricalKeyLevel(d.dl2, d.start, nextDay.start, "PDL-1", olderDailyColor, keyWidth, getStyle(lowStyle), false)
+                        addHistoricalKeyLevel(d.dh3, d.start, nextDay.start, "PDH-2", olderDailyColor, keyWidth, getStyle(highStyle), false)
+                        addHistoricalKeyLevel(d.dl3, d.start, nextDay.start, "PDL-2", olderDailyColor, keyWidth, getStyle(lowStyle), false)
+                        addHistoricalKeyLevel(d.dh4, d.start, nextDay.start, "PDH-3", olderDailyColor, keyWidth, getStyle(highStyle), false)
+                        addHistoricalKeyLevel(d.dl4, d.start, nextDay.start, "PDL-3", olderDailyColor, keyWidth, getStyle(lowStyle), false)
                 if showWeeklyLevels
-                    addHistoricalKeyLevel(d.wh1, d.start, nextDay.start, "PWH", weeklyColor, weeklyWidth, line.style_dotted, true)
-                    addHistoricalKeyLevel(d.wl1, d.start, nextDay.start, "PWL", weeklyColor, weeklyWidth, line.style_dotted, true)
+                    addHistoricalKeyLevel(d.wh1, d.start, nextDay.start, "PWH", weeklyColor, weeklyWidth, getStyle(highStyle), true)
+                    addHistoricalKeyLevel(d.wl1, d.start, nextDay.start, "PWL", weeklyColor, weeklyWidth, getStyle(lowStyle), true)
                 historicalDrawn += 10
     bool currentDayVisible = not na(dayStart0) and chart.right_visible_bar_time >= dayStart0
     if showDailyLevels and currentDayVisible
-        addKeyLevel(dh1, dayStart0, "PDH", dailyColor, dailyWidth, 1, line.style_dashed)
-        addKeyLevel(dl1, dayStart0, "PDL", dailyColor, dailyWidth, 1, line.style_dashed)
+        addKeyLevel(dh1, dayStart0, "PDH", dailyColor, dailyWidth, 1, getStyle(highStyle))
+        addKeyLevel(dl1, dayStart0, "PDL", dailyColor, dailyWidth, 1, getStyle(lowStyle))
         if showOlderDaily
-            addKeyLevel(dh2, dayStart1, "PDH-1", color.new(dailyColor, 25), keyWidth, 1, line.style_dashed)
-            addKeyLevel(dl2, dayStart1, "PDL-1", color.new(dailyColor, 25), keyWidth, 1, line.style_dashed)
-            addKeyLevel(dh3, dayStart2, "PDH-2", color.new(dailyColor, 45), keyWidth, 1, line.style_dashed)
-            addKeyLevel(dl3, dayStart2, "PDL-2", color.new(dailyColor, 45), keyWidth, 1, line.style_dashed)
-            addKeyLevel(dh4, dayStart3, "PDH-3", color.new(dailyColor, 65), keyWidth, 1, line.style_dashed)
-            addKeyLevel(dl4, dayStart3, "PDL-3", color.new(dailyColor, 65), keyWidth, 1, line.style_dashed)
+            addKeyLevel(dh2, dayStart1, "PDH-1", olderDailyColor, keyWidth, 1, getStyle(highStyle))
+            addKeyLevel(dl2, dayStart1, "PDL-1", olderDailyColor, keyWidth, 1, getStyle(lowStyle))
+            addKeyLevel(dh3, dayStart2, "PDH-2", olderDailyColor, keyWidth, 1, getStyle(highStyle))
+            addKeyLevel(dl3, dayStart2, "PDL-2", olderDailyColor, keyWidth, 1, getStyle(lowStyle))
+            addKeyLevel(dh4, dayStart3, "PDH-3", olderDailyColor, keyWidth, 1, getStyle(highStyle))
+            addKeyLevel(dl4, dayStart3, "PDL-3", olderDailyColor, keyWidth, 1, getStyle(lowStyle))
     if showWeeklyLevels and currentDayVisible
-        addKeyLevel(wh1, weekStart, "PWH", weeklyColor, weeklyWidth, 8, line.style_dotted)
-        addKeyLevel(wl1, weekStart, "PWL", weeklyColor, weeklyWidth, 8, line.style_dotted)
+        addKeyLevel(wh1, weekStart, "PWH", weeklyColor, weeklyWidth, 8, getStyle(highStyle))
+        addKeyLevel(wl1, weekStart, "PWL", weeklyColor, weeklyWidth, 8, getStyle(lowStyle))
 
 
 

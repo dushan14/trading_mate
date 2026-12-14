@@ -1,13 +1,15 @@
 import { defineConfig, type Plugin } from "vite";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
+import fs from "node:fs";
 import path from "node:path";
 
 const root = import.meta.dirname;
 const tsxCli = createRequire(import.meta.url).resolve("tsx/cli");
 
 /**
- * The Sync button's back end, for `pnpm dev` only (there is no other server).
+ * The Sync button's back end, for `pnpm dev` only (there is no other server),
+ * plus /data/* served live from public/data so synced days need no restart.
  * Runs scripts/sync.ts and passes its JSON lines straight to the browser:
  *   GET  /api/sync/status                    → one status object
  *   POST /api/sync/run?mode=new[&start=D]    → a stream of progress lines
@@ -21,6 +23,26 @@ function syncApi(): Plugin {
   return {
     name: "trading-mate-sync",
     configureServer(server) {
+      // Vite lists public/ once at startup and only updates that list through
+      // its file watcher, which ignores public/data (see below). So days a sync
+      // writes would 404 until a restart. Serve /data/* straight from disk.
+      const dataDir = path.join(root, "public/data");
+      server.middlewares.use("/data", (req, res, next) => {
+        const rel = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+        const file = path.join(dataDir, rel);
+        if (!file.startsWith(dataDir + path.sep) || !file.endsWith(".json")) return next();
+        fs.readFile(file, (err, body) => {
+          if (err) {
+            res.statusCode = 404;
+            res.end();
+            return;
+          }
+          res.setHeader("Content-Type", "application/json");
+          res.setHeader("Cache-Control", "no-cache");
+          res.end(body);
+        });
+      });
+
       server.middlewares.use("/api/sync", (req, res) => {
         const url = new URL(req.url ?? "/", "http://x");
         res.setHeader("Cache-Control", "no-store");

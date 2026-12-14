@@ -9,6 +9,7 @@
     "days": "tsx scripts/prepare.ts",
     "sync": "tsx scripts/sync.ts",
     "events": "tsx scripts/events.ts",
+    "research": "tsx scripts/research.ts",
     "download": "bash scripts/download.sh",
     "icons": "tsx scripts/icons.ts"
   },

@@ -25,13 +25,16 @@ try the app. Delete `data/raw/sample.csv` before preparing the real data.
 ## Syncing data
 
 The **Sync** button (bottom of the left nav) keeps this PC's 1-minute data current.
-It only works under `pnpm dev`, which runs the download for the page.
+It only works under `pnpm dev`, which runs the download for the page. One click
+starts a sync right away (download new days, then rebuild the chart days) and
+opens the popup to show progress; clicking again just hides or shows the popup.
+On a PC with nothing synced yet it only opens the popup, to pick a start date.
 
 - Each PC keeps its own **cursor** in `data/sync.json` (git-ignored):
   `{ "from": "2024-12-13", "to": "2026-12-12" }`, the first and last UTC day
   on disk. The popup shows that range, the chart's trading days, and what the
   next sync will fetch.
-- **Sync new days** fetches from the day after `to` up to yesterday, one UTC
+- **Sync new days** (what the click runs; the button in the popup runs it again) fetches from the day after `to` up to yesterday, one UTC
   day at a time into `data/raw/sync/<date>.csv`, moving `to` forward as each
   day finishes. Today is fetched as well but never counted, because it isn't
   finished; the next sync fetches it again. Then it rebuilds the chart days
@@ -75,7 +78,10 @@ It only works under `pnpm dev`, which runs the download for the page.
   next to it exports a date range. In Chrome you pick a folder once
   and every day is saved into it as `YYYY-MM-DD.png`. Size is set in
   `app.config.json` → `export` (default 3440×1440). PNGs come out at
-  exactly that size on any screen, Retina included.
+  exactly that size on any screen, Retina included. A date range also saves
+  one PDF, `FROM_to_TO.pdf` (or `DATE.pdf` for one day), with every day as a
+  page. Each page is exactly the image's size (1 px = 1 pt, not fitted to A4),
+  and the pixels are stored losslessly (`src/pdf.ts`, no library).
 
 ### Order previews (visual only)
 

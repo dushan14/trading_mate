@@ -27,8 +27,7 @@ No new frameworks are needed. One possible addition: **Vitest** for parity tests
   - the New York session range
   - the four strategies (POI Sweep, Box Sweep & Reclaim, Box Break & Retest, Line Reversal): no signals, trades or R results
 - **Small differences from the Pine script:**
-  - The port adds an Asia midpoint line.
-  - Its colours differ (POC cyan rather than blue; PWH/PWL brown).
+  - Since 2026-12-14 the Pine script's default look matches the port (`config.json`): the same colours and widths, high/low/middle lines solid/dashed/dotted, an Asia middle line, one strip per %-level and mirror, and the box VWAP and POC drawn as plain lines with no strips.
   - The dynamic VWAP and EMAs are drawn until 2am IST rather than until midnight NY.
 - **Indicators are loaded at build time** (`import indicator from "../pine/indicator/box_range_kit/box_range_kit"`). Editing the file hot-reloads it, but nothing can be injected while the app runs.
 - `README.md` had the old folder path (`box_range_kit/viewer`); now fixed. The app has since moved from `viewer/` to the project root.

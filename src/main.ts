@@ -1,3 +1,4 @@
+import { buildPdf, pdfPage, type PdfPage } from "./pdf";
 import { createChart, CandlestickSeries, LineSeries, LineStyle as LwLineStyle, type IChartApi, type ISeriesApi, type UTCTimestamp, type Time } from "lightweight-charts";
 import appConfig from "../app.config.json";
 import boxRangeKitConfig from "../pine/indicator/box_range_kit/config.json";
@@ -110,11 +111,13 @@ const chart: IChartApi = createChart(chartEl, {
   crosshair: { mode: 0 },
 });
 const candles: ISeriesApi<"Candlestick"> = chart.addSeries(CandlestickSeries, {
-  upColor: "#2962FF",
-  downColor: "#F23645",
-  borderVisible: false,
-  wickUpColor: "#2962FF",
-  wickDownColor: "#F23645",
+  upColor: "#73A4F8",
+  downColor: "#FA8A92",
+  borderVisible: true,
+  borderUpColor: "#3179F5",
+  borderDownColor: "#F7525F",
+  wickUpColor: "#3179F5",
+  wickDownColor: "#F7525F",
   priceLineVisible: false,
   lastValueVisible: false,
 });
@@ -644,7 +647,7 @@ async function frame() {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 }
 
-async function snapshot(): Promise<Blob> {
+async function snapshotCanvas(): Promise<HTMLCanvasElement> {
   const { width, height } = cfg.export;
   // No on-screen chevron in the PNG, so no gap left for it.
   if (overlay.data) overlay.set({ ...overlay.data, indent: 0 });
@@ -673,7 +676,12 @@ async function snapshot(): Promise<Blob> {
     g.imageSmoothingQuality = "high";
     g.drawImage(shot, 0, 0, width, height);
   }
-  return await new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), "image/png"));
+  return canvas;
+}
+
+const toPng = (canvas: HTMLCanvasElement) => new Promise<Blob>((r) => canvas.toBlob((b) => r(b!), "image/png"));
+async function snapshot(): Promise<Blob> {
+  return toPng(await snapshotCanvas());
 }
 
 function download(blob: Blob, name: string) {
@@ -703,21 +711,29 @@ $("exportRange").addEventListener("click", async () => {
       return;
     }
   }
-  const back = current;
-  for (let i = 0; i < list.length; i++) {
-    await render(list[i]);
-    await frame();
-    const blob = await snapshot();
+  const save = async (blob: Blob, name: string) => {
     if (dir) {
-      const fh = await dir.getFileHandle(`${list[i]}.png`, { create: true });
+      const fh = await dir.getFileHandle(name, { create: true });
       const ws = await fh.createWritable();
       await ws.write(blob);
       await ws.close();
-    } else download(blob, `${list[i]}.png`);
+    } else download(blob, name);
+  };
+  const back = current;
+  // Every PNG also becomes one page of a PDF, at the image's own size.
+  const pages: PdfPage[] = [];
+  for (let i = 0; i < list.length; i++) {
+    await render(list[i]);
+    await frame();
+    const canvas = await snapshotCanvas();
+    await save(await toPng(canvas), `${list[i]}.png`);
+    pages.push(await pdfPage(canvas));
     $("status").textContent = `Exported ${i + 1} / ${list.length}`;
   }
   await render(back);
-  $("status").textContent = `Exported ${list.length} days`;
+  const pdfName = list.length > 1 ? `${list[0]}_to_${list[list.length - 1]}.pdf` : `${list[0]}.pdf`;
+  await save(buildPdf(pages), pdfName);
+  $("status").textContent = `Exported ${list.length} days + ${pdfName}`;
 });
 
 // ── Start ──────────────────────────────────────────────────────────────

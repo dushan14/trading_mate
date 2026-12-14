@@ -46,9 +46,18 @@ export function initSync(onSynced: () => Promise<void>) {
     btn.classList.toggle("open", open);
     if (open && !abort) refresh();
   }
-  btn.addEventListener("click", (e) => {
+  // One click = sync: open the popup (for progress) and start downloading new
+  // days, then rebuild the chart days. Clicking again while it runs (or once
+  // it's done) just toggles the popup. With nothing synced yet it stays open
+  // so a start date can be picked first.
+  btn.addEventListener("click", async (e) => {
     e.stopPropagation();
-    setOpen(pop.hidden !== false);
+    if (pop.hidden === false) return setOpen(false);
+    pop.hidden = false;
+    btn.classList.add("open");
+    if (abort) return;
+    await refresh();
+    if (status?.type === "status" && status.cursor && !status.running && !abort) run({ mode: "new" });
   });
   pop.addEventListener("click", (e) => e.stopPropagation());
   document.addEventListener("click", () => setOpen(false));
