@@ -32,7 +32,7 @@ endMin = input.int(45, "End Minute", minval=0, maxval=59, group=GT, inline="e", 
 // Tick any combination. Only ticked strategies draw signals.
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 string GSTRAT = "━━ STRATEGIES (TICK ANY) ━━"
-strategyPOISweep = input.bool(true, "POI Sweep · Triangles at Key Lines", group=GSTRAT, display=display.none,
+strategyPOISweep = input.bool(false, "POI Sweep · Triangles at Key Lines", group=GSTRAT, display=display.none,
      tooltip="Sweep and reversal at any enabled key line (box levels, VWAP, POC, sessions, PDH/PDL, PWH/PWL, untaken POIs). Settings: Strategy · POI Sweep groups.")
 strategyBoxReclaim = input.bool(false, "Box Sweep & Reclaim · Reversal", group=GSTRAT, display=display.none,
      tooltip="Price sweeps beyond a box edge, often into an overnight level, then closes back inside the box. Settings: Strategy · Box Sweep & Retest group.")
@@ -197,9 +197,9 @@ olderDailyColor = input.color(color.rgb(138, 138, 138), "Older Daily Level Color
 //━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 string GC = "━━ 15 · CANDLE PREVIEWS ━━"
 previewHours = input.int(8, "Lookback (Hours)", minval=1, maxval=12, group=GC, display=display.none)
-show5mCandles = input.bool(true, "Show 5-Minute Candles", group=GC, display=display.none)
-show15mCandles = input.bool(true, "Show 15-Minute Candles", group=GC, display=display.none)
-showHourlyCandles = input.bool(true, "Show Hourly Candles", group=GC, display=display.none)
+show5mCandles = input.bool(false, "Show 5-Minute Candles", group=GC, display=display.none)
+show15mCandles = input.bool(false, "Show 15-Minute Candles", group=GC, display=display.none)
+showHourlyCandles = input.bool(false, "Show Hourly Candles", group=GC, display=display.none)
 hourlyGap = input.int(10, "Gap After Latest Candle (Bars)", minval=1, maxval=20, group=GC, display=display.none)
 candleGroupGap = input.int(6, "Gap Between Groups (Bars)", minval=1, maxval=20, group=GC, display=display.none)
 preview5Up = input.color(color.rgb(197, 205, 169), "5m Up", group=GC, inline="preview5", display=display.none)
@@ -221,6 +221,7 @@ showSessionHistory = input.bool(true, "Show Previous Session Lines", group=GEX, 
 showTokyoSession = input.bool(true, "Show Asian High / Low", group=GEXA, display=display.none)
 showTokyoMiddle = input.bool(true, "Show Asian Middle", group=GEXA, display=display.none)
 showLondonSession = input.bool(true, "Show London High / Low", group=GEXL, display=display.none)
+showLondonMiddle = input.bool(true, "Show London Middle", group=GEXL, display=display.none)
 showNewYorkSession = input.bool(false, "Show New York High / Low", group=GEXN, display=display.none)
 tokyoSessionColor = input.color(color.rgb(233, 30, 99), "Asian Line Color", group=GEXA, display=display.none)
 londonSessionColor = input.color(color.rgb(0, 150, 136), "London Line Color", group=GEXL, display=display.none)
@@ -1249,9 +1250,10 @@ if barstate.islast
                 line lo = line.new(startTime, array.get(historicalLows, i), lineEndTime, array.get(historicalLows, i), xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth, style=getStyle(lowStyle))
                 array.push(exchangeLines, hi)
                 array.push(exchangeLines, lo)
-                if kind == 0 and showTokyoMiddle
-                    float asiaMid = (array.get(historicalHighs, i) + array.get(historicalLows, i)) / 2
-                    array.push(exchangeLines, line.new(startTime, asiaMid, lineEndTime, asiaMid, xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth, style=getStyle(midStyle)))
+                bool showMid = kind == 0 ? showTokyoMiddle : kind == 1 ? showLondonMiddle : false
+                if showMid
+                    float sessionMid = (array.get(historicalHighs, i) + array.get(historicalLows, i)) / 2
+                    array.push(exchangeLines, line.new(startTime, sessionMid, lineEndTime, sessionMid, xloc=xloc.bar_time, extend=extension, color=levelColor, width=exchangeLineWidth, style=getStyle(midStyle)))
                 if not na(endTime)
                     string sessionName = kind == 0 ? "Asian" : kind == 1 ? "London" : "New York"
                     int labelTime = startTime + 60000
@@ -1259,7 +1261,7 @@ if barstate.islast
                     label lowLabel = label.new(labelTime, array.get(historicalLows, i), sessionName + " L", xloc=xloc.bar_time, style=label.style_label_up, color=color.new(levelColor, 100), textcolor=levelColor, size=size.small)
                     array.push(exchangeLabels, highLabel)
                     array.push(exchangeLabels, lowLabel)
-                rendered += kind == 0 and showTokyoMiddle ? 3 : 2
+                rendered += showMid ? 3 : 2
             if kind == 0
                 nextAsian := startTime
             else if kind == 1
@@ -1274,6 +1276,8 @@ if barstate.islast
     if showLondonSession
         drawExchangeLevel(londonHigh, londonStart, "London H", londonSessionColor, 10, not showSessionHistory, highStyle)
         drawExchangeLevel(londonLow, londonStart, "London L", londonSessionColor, 10, not showSessionHistory, lowStyle)
+        if showLondonMiddle and not na(londonHigh) and not na(londonLow)
+            drawExchangeLevel((londonHigh + londonLow) / 2, londonStart, "London M", londonSessionColor, 10, not showSessionHistory, midStyle)
     if showNewYorkSession
         drawExchangeLevel(newYorkHigh, newYorkStart, "New York H", newYorkSessionColor, 21, not showSessionHistory, highStyle)
         drawExchangeLevel(newYorkLow, newYorkStart, "New York L", newYorkSessionColor, 21, not showSessionHistory, lowStyle)
